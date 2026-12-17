@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChartNoAxesCombined, Link2, ChevronLeft, ChevronRight, ExternalLink, Eye, Activity, Globe, MapPin, MonitorSmartphone, PanelsTopLeft, Search, Users, X } from 'lucide-react';
+import { ArrowDownToLine, ChartNoAxesCombined, Link2, ChevronLeft, ChevronRight, ExternalLink, Eye, Activity, Globe, MapPin, MonitorSmartphone, PanelsTopLeft, Search, Users, X } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiFetch, rangeQuery } from '../lib/api';
 import { useRange } from '../lib/useRange';
@@ -135,6 +135,7 @@ const VisitorDetail = ({ diagnostics = false }) => {
   const handleOpenVisitor = ip => setSelectedIp(ip);
 
   const summary = data?.summary || {};
+  const showScroll = data?.app?.name === 'BestPresent English';
   const pageCount = Math.max(1, Math.ceil((visitors.total || 0) / (visitors.limit || 25)));
   const breakdownMeta = BREAKDOWN_META[breakdown];
 
@@ -181,8 +182,13 @@ const VisitorDetail = ({ diagnostics = false }) => {
           <Stat icon={Activity} label="ביקורים" value={summary.browser_signal_sessions} previous={data?.comparison?.previous?.browser_signal_sessions} hint="ביקורים שנמדדו בדפדפן. אחרי 30 דקות ללא פתיחת עמוד שנמדדה מתחיל ביקור חדש. זהו אומדן לפי המדידה הזמינה." />
           <Stat icon={Eye} label="צפיות" value={summary.browser_signal_page_views} previous={data?.comparison?.previous?.browser_signal_page_views} />
         </StatRow>
-        <div className="workspace-tabs"><Tabs label="תצוגת אתר" tabs={[{ id: 'overview', label: 'סקירה', icon: ChartNoAxesCombined }, { id: 'visitors', label: 'מבקרים', icon: Users }, { id: 'pages', label: 'עמודים', icon: PanelsTopLeft }, { id: 'sources', label: 'מקורות', icon: Link2 }, { id: 'audience', label: 'קהל', icon: Globe }]} value={view} onChange={value => { const next = new URLSearchParams(query); next.set('view', value); next.delete('page'); next.delete('visitor'); setQuery(next); }} /></div>
+        <div className="workspace-tabs"><Tabs label="תצוגת אתר" tabs={[{ id: 'overview', label: 'סקירה', icon: ChartNoAxesCombined }, { id: 'visitors', label: 'מבקרים', icon: Users }, ...(showScroll ? [{ id: 'scroll', label: 'גלילה', icon: ArrowDownToLine }] : []), { id: 'pages', label: 'עמודים', icon: PanelsTopLeft }, { id: 'sources', label: 'מקורות', icon: Link2 }, { id: 'audience', label: 'קהל', icon: Globe }]} value={view} onChange={value => { const next = new URLSearchParams(query); next.set('view', value); next.delete('page'); next.delete('visitor'); setQuery(next); }} /></div>
         {view === 'visitors' && data?.range && <BrowserVisitors key={`${id}:${data.range.from}:${data.range.to}`} appId={id} appName={data.app?.name} range={data.range} />}
+        {view === 'scroll' && showScroll && (
+          engagementError
+            ? <div className="banner banner--error" role="alert">נתוני הגלילה לא נטענו. <button className="btn" onClick={fetchAnalytics}>ניסיון נוסף</button></div>
+            : <ProductAnalytics engagement={engagement || {}} mode="scroll" appName={data.app.name} />
+        )}
         {view === 'overview' && <>
           {data?.app?.name === 'Alenu' && data.range && <AlenuJourney key={`${id}:${data.range.from}:${data.range.to}:${data.generated_at}`} appId={id} range={data.range} />}
           {!summary.browser_signal_page_views && <p className="status-line is-attention">לא נמדדה פעילות בטווח הזה.</p>}
@@ -205,12 +211,12 @@ const VisitorDetail = ({ diagnostics = false }) => {
         </div>
         {data?.range && <NotFoundPanel appId={id} range={data.range} />}
         {data?.range && <ScriptErrorsPanel appId={id} range={data.range} />}
-        <details className="measurement-details"><summary>מעורבות</summary>
+        {!showScroll && <details className="measurement-details"><summary>מעורבות</summary>
         {engagementError && <div className="banner banner--error" role="alert">מדידת השימוש לא נטענה. {engagementError}<button className="btn" onClick={fetchAnalytics}>ניסיון נוסף</button></div>}
         {(data?.app?.name === 'PDF Studio' || data?.app?.name === 'LA webs' || data?.app?.name === 'Miryam Zelig' || data?.app?.name === 'Seder' || data?.app?.name === 'Alenu' || data?.app?.name === 'Alenu Miluim' || Boolean(engagement?.engagement_samples) || Boolean(engagement?.product?.summary?.sessions)) && (
           <ProductAnalytics engagement={engagement || {}} mode={data?.app?.name === 'PDF Studio' ? 'product' : 'site'} appName={data?.app?.name || ''} />
         )}
-        </details>
+        </details>}
 
         </>}
         </>}

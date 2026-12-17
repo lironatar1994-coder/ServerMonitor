@@ -96,6 +96,14 @@ let browser;
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'Horizontal overflow');
     });
   }
+  if (gifts) await check('monitor-bestpresent-scroll', async () => {
+    await page.goto(monitor + `/visitors/${gifts.id}?view=scroll`, { waitUntil: 'domcontentloaded' });
+    await page.locator('h2').filter({ hasText: 'עומק גלילה' }).first().waitFor({ timeout: 8000 });
+    for (const width of [1365, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Scroll report overflow');
+    }
+  });
   await check('page-drill-down-and-plain-labels', async () => {
     await page.setViewportSize({ width: 390, height: 900 });
     // A linked 30-day range keeps a quiet day from leaving no page rows; zero traffic is not a failure.
@@ -211,6 +219,25 @@ let browser;
     const eventId = received.request().postDataJSON().event_id;
     assert.equal(db.prepare('SELECT automation_hint FROM browser_signals WHERE app_id=? AND event_id=?').get(site.id, eventId)?.automation_hint, 1,
       'Canonical browser signal missing or counted as visitor activity');
+    if (site.id === gifts?.id) {
+      const scrollReceipt = signalPage.waitForResponse(r =>
+        r.url().endsWith('/.well-known/vee-visitor-signal') && r.request().method() === 'POST' &&
+        r.request().postDataJSON().kind === 'engagement', { timeout: 4000 }).catch(error => error);
+      await signalPage.evaluate(() => {
+        window.scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) * 0.65, behavior: 'instant' });
+        window.dispatchEvent(new Event('scroll'));
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        window.dispatchEvent(new Event('scroll'));
+        window.dispatchEvent(new Event('pagehide'));
+      });
+      const receipt = await scrollReceipt;
+      if (receipt instanceof Error) throw receipt;
+      assert.ok(receipt.ok());
+      const body = receipt.request().postDataJSON();
+      assert.ok(!body.heatmap && !body.views && !body.zones);
+      const stored = db.prepare('SELECT scroll_depth,automation_hint FROM engagement_signals WHERE app_id=? AND event_id=?').get(site.id, body.event_id);
+      assert.deepEqual(stored, { scroll_depth: 65, automation_hint: 1 });
+    }
     } finally { await signalPage.close(); }
   });
   if (alenu) await check('alenu-journey-signals', async () => {

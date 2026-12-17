@@ -192,13 +192,13 @@ function ToolTable({ tools }) {
   );
 }
 
-function ScrollReach({ engagement }) {
+function ScrollReach({ engagement, scrollOnly }) {
   const reach = engagement.scroll_reach || {};
   const rows = [
     ['25%', reach.reached_25],
     ['50%', reach.reached_50],
     ['75%', reach.reached_75],
-    ['סוף', reach.reached_end]
+    [scrollOnly ? '90%' : 'סוף', reach.reached_end]
   ];
   if (!engagement.engagement_samples) return <Empty text="עומק צפייה וזמן מסך יופיעו אחרי המדידות הראשונות." />;
   return (
@@ -259,8 +259,17 @@ export default function ProductAnalytics({ engagement, mode = 'product', appName
   const summary = engagement?.product?.summary || {};
   const filtered = (Number(summary.automated_events) || 0) + (Number(engagement?.automated_engagement_samples) || 0);
   const hint = 'אירועי שימוש אנונימיים בלבד. אין שמות קבצים או תוכן מסמכים. פעילות אוטומטית ובוטים מוכרים מסוננים מהמדדים.';
-  const isSite = mode === 'site';
+  const scrollOnly = mode === 'scroll';
+  const isSite = mode === 'site' || scrollOnly;
   const siteHint = 'מדידה אנונימית של השימוש באתר, לא ספירת אנשים. אוטומציה ובוטים מוכרים מסוננים מהמדדים.';
+
+  if (scrollOnly && !engagement?.engagement_samples) {
+    return (
+      <Panel title="עומק גלילה">
+        <Empty text="אין עדיין מדידות גלילה בטווח הזה. הנתונים יופיעו אחרי ביקור חדש בעמוד ציבורי." />
+      </Panel>
+    );
+  }
 
   return (
     <section className="product-analytics" aria-label={isSite ? 'מפת מעורבות באתר' : 'שימוש ב-PDF Studio'}>
@@ -284,14 +293,14 @@ export default function ProductAnalytics({ engagement, mode = 'product', appName
         </StatRow>
       )}
 
-      <div className="grid grid--1-1">
+      {!scrollOnly && <div className="grid grid--1-1">
         <Panel title="מפת לחיצות" hint={isSite ? 'מיקום יחסי וגס בתוך המסך. אין צילום מסך, הקלטה או תוכן אישי.' : 'מיקום יחסי בתוך המסך, ללא צילום וללא תוכן מסמך.'}>
           <HeatMap heatmaps={engagement?.heatmaps || []} />
         </Panel>
         <Panel title="אזורי עניין" action={<Tabs tabs={ZONE_TABS} value={zoneMode} onChange={setZoneMode} label="סוג מדידה" />}>
           <ZoneRanking zones={zoneMode === 'clicks' ? (engagement?.zones || []) : (engagement?.viewed_zones || [])} mode={zoneMode} />
         </Panel>
-      </div>
+      </div>}
 
       <div className={`grid ${isSite ? (engagement?.engagement_unit === 'page_visits' ? 'grid--1-1' : '') : 'grid--2-1'}`}>
         {!isSite && (
@@ -299,8 +308,9 @@ export default function ProductAnalytics({ engagement, mode = 'product', appName
             <ToolTable tools={engagement?.product?.tools || []} />
           </Panel>
         )}
-        <Panel title="עומק צפייה" hint={engagement?.engagement_unit === 'page_visits' ? 'אחוז מהביקורים בעמודים שגללו עד כל עומק.' : 'אחוז ממדידות המסך שהגיעו לכל עומק.'}>
-          <ScrollReach engagement={engagement || {}} />
+        <Panel title={scrollOnly ? 'עומק גלילה' : 'עומק צפייה'} hint={engagement?.engagement_unit === 'page_visits' ? 'אחוז מהביקורים בעמודים שגללו עד כל עומק.' : 'אחוז ממדידות המסך שהגיעו לכל עומק.'}>
+          {scrollOnly && <p className="status-line">אחוז הביקורים שהגיעו לכל עומק. בכל עמוד נמדדת הנקודה הרחוקה ביותר שאליה גללו, גם אם חזרו למעלה.</p>}
+          <ScrollReach engagement={engagement || {}} scrollOnly={scrollOnly} />
         </Panel>
         {isSite && engagement?.engagement_unit === 'page_visits' && (
           <Panel title="כמה זמן נשארו" hint="זמן פעיל בעמוד בכל ביקור: נספר רק כשהלשונית גלויה, ונעצר אחרי 30 שניות בלי גלילה, לחיצה או הקלדה.">

@@ -35,7 +35,7 @@ def restrict_gift_hosts(config, lines):
 
 
 SITES = [
-    (BESTPRESENT, ['bestpresent.gift'], '', 'https://bestpresent.gift/', False),
+    (BESTPRESENT, ['bestpresent.gift'], '', 'https://bestpresent.gift/', False, {'engagement': 'scroll'}),
     ('pinhasratzon.co.il.conf', ['pinhasratzon.co.il', 'www.pinhasratzon.co.il'], '', 'https://pinhasratzon.co.il/', False),
     ('dfusreuven.co.il.conf', ['dfusreuven.co.il', 'www.dfusreuven.co.il'], '', 'https://www.dfusreuven.co.il/', False),
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/Koralevents2', 'https://lawebs.co.il/Koralevents2', False),
@@ -109,7 +109,9 @@ def main():
             suffix = re.escape(opts['match']) if opts.get('match') else re.escape(prefix) + '(?:/|$)' if prefix else '/'
             if config == BESTPRESENT:
                 suffix = public_pages_pattern()
-            attributes = endpoint_attributes('visitor', opts) + (' data-engagement="1"' if opts.get('engagement') else '')
+            attributes = endpoint_attributes('visitor', opts)
+            if opts.get('engagement'):
+                attributes += ' data-engagement="scroll"' if opts['engagement'] == 'scroll' else ' data-engagement="1"'
             tag = f'<script defer src="/.well-known/server-monitor-visitor.js" data-prefix="{prefix}" data-native-rewrite="{int(native)}"{attributes}></script>'
             maps.append(f"    ~^{host_pattern}:{suffix} '{tag}';")
         maps.append('}')

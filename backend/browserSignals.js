@@ -64,7 +64,7 @@ function validateSignalBody(body) {
 }
 
 // Sites whose engagement arrives as 15-second slices of one page visit: summed time, deepest scroll.
-const SLICED_ENGAGEMENT_SITES = new Set(['LA webs', 'Alenu', 'Alenu Miluim']);
+const SLICED_ENGAGEMENT_SITES = new Set(['LA webs', 'Alenu', 'Alenu Miluim', 'BestPresent English']);
 const slicedEngagement = (app) => SLICED_ENGAGEMENT_SITES.has(app?.name);
 
 const ZONE_PATTERN = /^[A-Za-z0-9_.:\-֐-׿ ]{1,64}$/;

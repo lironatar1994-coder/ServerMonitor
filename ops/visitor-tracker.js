@@ -126,7 +126,8 @@
   addEventListener('popstate', navigation);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', navigation, { once: true });
   else navigation();
-  if (script?.dataset.engagement === '1') {
+  const scrollOnly = script?.dataset.engagement === 'scroll';
+  if (scrollOnly || script?.dataset.engagement === '1') {
     const start = () => engagement();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
     else start();
@@ -136,11 +137,12 @@
      section was on screen, and coarse 12x12 click cells. Sent as 15-second deltas for this page
      visit. Never text, form values, recordings or element contents; sections are named by their id. */
   function engagement() {
-    let last = performance.now(), activeUntil = last + 30000, dwell = 0, depth = 0, sentDepth = 0;
+    // Include quick exits at the top in the denominator, even under one second.
+    let last = performance.now(), activeUntil = last + 30000, dwell = 0, depth = 0, sentDepth = scrollOnly ? -1 : 0;
     let wasVisible = document.visibilityState === 'visible';
     const clicks = new Map(), cells = new Map(), views = new Map(), visible = new Set();
     const named = el => /^[A-Za-z0-9_-]{1,40}$/.test(el?.id || '') ? el.id : '';
-    const sections = [...document.querySelectorAll('header, footer, main section[id], body > section[id]')].slice(0, 24);
+    const sections = scrollOnly ? [] : [...document.querySelectorAll('header, footer, main section[id], body > section[id]')].slice(0, 24);
     const sectionName = el => el.tagName === 'HEADER' ? 'header' : el.tagName === 'FOOTER' ? 'footer' : named(el);
     const zoneAt = target => {
       const section = target?.closest?.('header, footer, section[id]');
@@ -161,9 +163,10 @@
     function scrolled() {
       activity();
       const available = document.documentElement.scrollHeight - innerHeight;
+      if (scrollOnly && available <= 0) return;
       depth = Math.max(depth, available > 0 ? Math.min(100, Math.round(scrollY / available * 100)) : 100);
     }
-    if ('IntersectionObserver' in window) {
+    if (!scrollOnly && 'IntersectionObserver' in window) {
       const observer = new IntersectionObserver(entries => {
         tick();
         for (const entry of entries) {
@@ -176,7 +179,7 @@
     }
     addEventListener('scroll', scrolled, { passive: true });
     for (const type of ['pointerdown', 'keydown', 'touchstart']) addEventListener(type, activity, { passive: true });
-    document.addEventListener('click', event => {
+    if (!scrollOnly) document.addEventListener('click', event => {
       if (!event.isTrusted || event.target.closest?.('input,textarea,select,[contenteditable]')) return;
       const link = event.target.closest?.('a[href]')?.getAttribute('href') || '';
       const kind = /^tel:/i.test(link) ? 'phone:' : /wa\.me|whatsapp\.com/i.test(link) ? 'whatsapp:' : '';
@@ -196,8 +199,12 @@
       const body = { kind: 'engagement', event_id: random(), visitor_id: visitor, session_id: session,
         path: location.pathname, scroll_depth: depth, dwell_ms: Math.round(dwell),
         viewport_width: innerWidth, viewport_class: innerWidth < 768 ? 'mobile' : innerWidth < 1100 ? 'tablet' : 'desktop',
-        webdriver: navigator.webdriver === true, zones: [...clicks].map(([zone, taps]) => ({ zone, taps })),
-        views: [...views.values()].slice(0, 24).map(row => ({ ...row, dwell_ms: Math.round(row.dwell_ms) })), heatmap: [...cells.values()] };
+        webdriver: navigator.webdriver === true };
+      if (!scrollOnly) {
+        body.zones = [...clicks].map(([zone, taps]) => ({ zone, taps }));
+        body.views = [...views.values()].slice(0, 24).map(row => ({ ...row, dwell_ms: Math.round(row.dwell_ms) }));
+        body.heatmap = [...cells.values()];
+      }
       sentDepth = depth;
       dwell = 0; clicks.clear(); cells.clear(); views.clear();
       fetch(endpoint, { method: 'POST', credentials: 'same-origin', keepalive: true,

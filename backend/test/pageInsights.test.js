@@ -11,7 +11,7 @@ process.env.VISITOR_SIGNAL_KEY = 'page-insight-test-key';
 const db = require('../database');
 const { getPageInsights } = require('../pageInsights');
 const { recordGrowthSignal } = require('../growthSignals');
-const { recordEngagementSignal } = require('../browserSignals');
+const { recordBrowserSignal, recordEngagementSignal } = require('../browserSignals');
 const { getEngagement } = require('../routes/visitorAnalytics');
 const growth = require('../clientGrowth');
 const app = db.prepare("SELECT * FROM apps WHERE name='LA webs'").get();
@@ -58,6 +58,33 @@ test('portfolio engagement sums active-time deltas and uses max scroll per visit
   assert.equal(summary.engagement_samples, 1); assert.equal(summary.average_dwell_seconds, 27);
   assert.equal(summary.average_scroll_depth, 80); assert.equal(summary.scroll_reach.reached_75, 100);
 });
+test('BestPresent measures the deepest point per page, counting quick exits and excluding automation', () => {
+  const english = db.prepare("SELECT * FROM apps WHERE name='BestPresent English'").get();
+  const other = crypto.randomUUID();
+  const source = {ip: '1.2.3.4', userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', siteUrl: english.url};
+  for (const path of ['/', '/pricing']) recordBrowserSignal({
+    ...source, body: {event_id: crypto.randomUUID(), visitor_id: session, session_id: session, path}
+  });
+  for (const [id, path, depth, dwell, webdriver = false] of [
+    [session, '/', 76, 15000], [session, '/', 12, 2500], [session, '/pricing', 95, 5000],
+    [other, '/', 0, 250], [other, '/', 100, 500, true]
+  ]) recordEngagementSignal({
+    body: { event_id: crypto.randomUUID(), visitor_id: id, session_id: id, path, scroll_depth: depth, dwell_ms: dwell, webdriver },
+    ...source
+  });
+  const visitor = db.prepare('SELECT visitor_hash FROM browser_signals WHERE app_id=?').get(english.id).visitor_hash;
+  const history = require('../browserVisitors').browserHistory(english, range, { visitor });
+  assert.equal(history.visits[0].engagement.max_scroll_depth, 95);
+  assert.deepEqual(history.visits[0].pages.map(page => page.scroll_depth), [76, 95]);
+  const result = getEngagement(english, range);
+  assert.equal(result.engagement_samples, 3);
+  assert.equal(result.engagement_sessions, 2);
+  assert.equal(result.average_scroll_depth, 57);
+  assert.equal(result.automated_engagement_samples, 1);
+  assert.deepEqual(result.scroll_reach, {reached_25: 67, reached_50: 67, reached_75: 67, reached_end: 33});
+  assert.deepEqual(result.pages[0], {path: '/', visits: 2, average_scroll_depth: 38, average_dwell_seconds: 9, reached_end: 0});
+});
+
 test('history lookups have an IP-leading candidate index', () => {
   const plan = db.prepare('EXPLAIN QUERY PLAN SELECT MIN(occurred_at) FROM visitor_events WHERE ip=? AND is_bot=0 AND is_page_view=1').all('1.2.3.4');
   assert.ok(plan.some(row => row.detail.includes('idx_visitor_candidate_ip_time')));
