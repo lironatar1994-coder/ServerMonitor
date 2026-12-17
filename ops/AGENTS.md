@@ -62,6 +62,8 @@
 
 - Include the English BestPresent database and immutable uploads in verified backups. The catalog covers bestpresent.gift while its named gift hosts stay unmeasured. Check the aggregate service panel at each dashboard width and wait for the portfolio attribution collector before testing its contact link without navigation.
 
+- The relay readiness probe allows up to 65 seconds for first-start SQLite index builds. It still requires the public relay to reject unauthenticated access with HTTP 401.
+
 ## Recovery and release
 
 - `deploy_linux.sh` creates/validates `/root/.server-monitor-auth-key` (32 bytes, mode 0600), keeps a separate verified copy under root-only `/root/server-monitor-key-backups/auth.key`, exports production/canonical-origin/vault settings and verifies through the existing bounded browser service.

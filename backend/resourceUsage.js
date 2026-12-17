@@ -248,9 +248,11 @@ function startStorageRefresh(diskTotal) {
             storageCache.snapshot = snapshot;
             return snapshot;
         })
-        .catch((error) => storageCache.snapshot
-            ? { ...storageCache.snapshot, cached: true, error: error.message }
-            : { updated_at: new Date().toISOString(), cached: false, projects: [], other: [], top_level: [], totals: {}, error: error.message })
+        .catch((error) => {
+            storageCache.snapshot = { ...(storageCache.snapshot || { projects: [], other: [], top_level: [], totals: {} }), error: error.message };
+            // Expose errors to polling clients and retry after one minute.
+            storageCache.fetchedAt = Date.now() - STORAGE_CACHE_MS + 60000;
+        })
         .finally(() => {
             if (storageCache.pending === refresh) storageCache.pending = null;
         });
@@ -264,9 +266,11 @@ async function getStorageSnapshot(diskTotal) {
         return { ...storageCache.snapshot, cached: true };
     }
 
-    const refresh = storageCache.pending || startStorageRefresh(diskTotal);
+    // Do not hold CPU, RAM and disk availability behind the first directory scan.
+    // The visible dashboard polls again in 15 seconds and reuses this single refresh.
+    if (!storageCache.pending) startStorageRefresh(diskTotal);
     if (storageCache.snapshot) return { ...storageCache.snapshot, cached: true, refreshing: true };
-    return refresh;
+    return { cached: false, refreshing: true };
 }
 
 async function getResourceUsage({ pm2Processes, apps, totalMemory, diskTotal }) {

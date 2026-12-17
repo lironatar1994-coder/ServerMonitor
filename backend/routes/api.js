@@ -361,7 +361,7 @@ router.get('/:id', (req, res) => {
     
     res.json({
         ...enrichAppStatus(app),
-        ...(app.systemd_unit === 'bestpresent-en.service' && !req.user?.service
+        ...(app.systemd_unit === 'bestpresent-en.service'
             ? { giftActivity: require('../giftActivity').readActivity() } : {}),
         history: history.reverse()
     });

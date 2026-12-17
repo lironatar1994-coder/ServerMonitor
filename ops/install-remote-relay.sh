@@ -20,7 +20,7 @@ if [ ! -s "$TOKEN_FILE" ] && [ -f "$LEGACY_AUTH" ]; then
 fi
 if [ -f "$TOKEN_FILE" ]; then chmod 600 "$TOKEN_FILE"; else echo "[WARN] No remote-control agent token yet; run pc-agent/install.ps1 on the PC"; fi
 
-curl --silent --output /dev/null --max-time 5 --retry 10 --retry-connrefused --retry-delay 1 \
+curl --silent --output /dev/null --max-time 5 --retry 60 --retry-max-time 65 --retry-connrefused --retry-delay 1 \
   "http://127.0.0.1:$MONITOR_PORT/serve-monitor/api/remote/agent/poll" || { echo '[ERROR] Monitor relay is not answering'; exit 1; }
 
 backup=$(mktemp -d)
