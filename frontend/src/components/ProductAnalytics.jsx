@@ -216,6 +216,39 @@ function ScrollReach({ engagement, scrollOnly }) {
   );
 }
 
+const DEPTH_BANDS = ['0%', '1–24%', '25–49%', '50–74%', '75–89%', '90–100%'];
+
+function ScrollDistribution({ pages = [], appName }) {
+  const [path, setPath] = useState('');
+  const selected = pages.find(page => page.path === path);
+  const rows = selected ? [selected] : pages;
+  const counts = DEPTH_BANDS.map((_, index) => rows.reduce((sum, row) => sum + (row.scroll_counts?.[index] || 0), 0));
+  const total = counts.reduce((sum, n) => sum + n, 0);
+  if (!total) return null;
+  return (
+    <Panel title="עד איפה גללו?" hint="כל ביקור נספר פעם אחת בכל עמוד, לפי עומק הגלילה המרבי. גם מי שחזר למעלה נכלל בטווח שאליו הגיע.">
+      <label className="sort-control scroll-filter">עמוד
+        <select dir="auto" value={selected?.path || ''} onChange={event => setPath(event.target.value)}>
+          <option value="">כל העמודים</option>
+          {pages.map(page => <option key={page.path} value={page.path}>{pageName(page.path, appName)}</option>)}
+        </select>
+      </label>
+      <p className="status-line">מתוך <bdi>{formatNumber(total)}</bdi> ביקורים בעמודים, ב־<bdi>{formatNumber(counts[0])}</bdi> לא נמדדה גלילה.</p>
+      <div className="reach-list scroll-distribution">
+        {DEPTH_BANDS.map((label, index) => {
+          const share = Math.round(counts[index] / total * 100);
+          return <div key={label}>
+            <span dir="ltr">{label}</span>
+            <i><b style={{ inlineSize: `${share}%` }} /></i>
+            <strong dir="ltr">{formatNumber(counts[index])} ({share}%)</strong>
+          </div>;
+        })}
+      </div>
+      <p className="status-line">עומק הגלילה מראה עד איפה הגיעו בעמוד. הוא לא מעיד בהכרח שעזבו שם את האתר.</p>
+    </Panel>
+  );
+}
+
 const DWELL_BANDS = [['0-10', 'עד 10 שנ׳'], ['10-30', '10–30 שנ׳'], ['30-60', '30–60 שנ׳'], ['60-180', '1–3 דק׳'], ['180+', 'מעל 3 דק׳']];
 
 function DwellBands({ bands }) {
@@ -282,6 +315,7 @@ export default function ProductAnalytics({ engagement, mode = 'product', appName
           <Stat label="אוטומציה שסוננה" value={filtered} tone="ochre" hint={siteHint} />
         </StatRow>
       )}
+      {scrollOnly && <ScrollDistribution pages={engagement.pages} appName={appName} />}
       {!isSite && (
         <StatRow label="מדדי שימוש ב-PDF Studio">
           <Stat label="כלים שנפתחו" value={summary.tool_opens} tone="forest" hint={hint} />

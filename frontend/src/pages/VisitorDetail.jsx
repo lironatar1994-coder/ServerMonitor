@@ -185,6 +185,11 @@ const VisitorDetail = ({ diagnostics = false }) => {
         <div className="workspace-tabs"><Tabs label="תצוגת אתר" tabs={[{ id: 'overview', label: 'סקירה', icon: ChartNoAxesCombined }, { id: 'visitors', label: 'מבקרים', icon: Users }, ...(showScroll ? [{ id: 'scroll', label: 'גלילה', icon: ArrowDownToLine }] : []), { id: 'pages', label: 'עמודים', icon: PanelsTopLeft }, { id: 'sources', label: 'מקורות', icon: Link2 }, { id: 'audience', label: 'קהל', icon: Globe }]} value={view} onChange={value => { const next = new URLSearchParams(query); next.set('view', value); next.delete('page'); next.delete('visitor'); setQuery(next); }} /></div>
         {view === 'visitors' && data?.range && <BrowserVisitors key={`${id}:${data.range.from}:${data.range.to}`} appId={id} appName={data.app?.name} range={data.range} />}
         {view === 'scroll' && showScroll && (
+          <div className="workspace-tabs">
+            <Link className="btn" to={`/services/${id}`}>יצירת מתנות ופרסומים ב־7 הימים האחרונים</Link>
+          </div>
+        )}
+        {view === 'scroll' && showScroll && (
           engagementError
             ? <div className="banner banner--error" role="alert">נתוני הגלילה לא נטענו. <button className="btn" onClick={fetchAnalytics}>ניסיון נוסף</button></div>
             : <ProductAnalytics engagement={engagement || {}} mode="scroll" appName={data.app.name} />

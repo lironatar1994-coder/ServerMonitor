@@ -82,7 +82,9 @@ test('BestPresent measures the deepest point per page, counting quick exits and 
   assert.equal(result.average_scroll_depth, 57);
   assert.equal(result.automated_engagement_samples, 1);
   assert.deepEqual(result.scroll_reach, {reached_25: 67, reached_50: 67, reached_75: 67, reached_end: 33});
-  assert.deepEqual(result.pages[0], {path: '/', visits: 2, average_scroll_depth: 38, average_dwell_seconds: 9, reached_end: 0});
+  assert.deepEqual(result.pages[0], {path: '/', visits: 2, average_scroll_depth: 38, average_dwell_seconds: 9, reached_end: 0, scroll_counts: [1, 0, 0, 0, 1, 0]});
+  assert.deepEqual(result.pages[1].scroll_counts, [0, 0, 0, 0, 0, 1]);
+  assert.equal(result.pages.flatMap(page => page.scroll_counts).reduce((a, b) => a + b), result.engagement_samples);
 });
 
 test('history lookups have an IP-leading candidate index', () => {

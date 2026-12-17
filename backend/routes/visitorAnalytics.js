@@ -530,13 +530,21 @@ function getEngagement(app, range) {
     `).all(...params);
 
     // Per page and per time band, counted as page visits (one browser visit on one page).
+    // BestPresent has a bounded list of public routes. Keep every page so the bands sum to the report total.
+    const scrollReport = app.name === 'BestPresent English';
     const pageEngagement = sliced ? db.prepare(`
         SELECT path, COUNT(*) AS visits, AVG(dwell_ms) AS average_dwell_ms, AVG(scroll_depth) AS average_scroll_depth,
+            SUM(scroll_depth = 0) AS no_scroll,
+            SUM(scroll_depth BETWEEN 1 AND 24) AS below_25,
+            SUM(scroll_depth BETWEEN 25 AND 49) AS below_50,
+            SUM(scroll_depth BETWEEN 50 AND 74) AS below_75,
+            SUM(scroll_depth BETWEEN 75 AND 89) AS below_90,
             SUM(CASE WHEN scroll_depth >= 90 THEN 1 ELSE 0 END) AS reached_end
         FROM (SELECT session_hash, path, MAX(scroll_depth) AS scroll_depth, SUM(dwell_ms) AS dwell_ms
             FROM engagement_signals WHERE app_id = ? AND occurred_at >= ? AND occurred_at < ? AND automation_hint = 0
             GROUP BY session_hash, path)
-        GROUP BY path ORDER BY visits DESC LIMIT 20`).all(...params).map((row) => ({
+        GROUP BY path ORDER BY visits DESC, path LIMIT ?`).all(...params, scrollReport ? -1 : 20).map((row) => ({
+            ...(scrollReport ? { scroll_counts: [row.no_scroll, row.below_25, row.below_50, row.below_75, row.below_90, row.reached_end] } : {}),
             path: row.path, visits: Number(row.visits) || 0,
             average_dwell_seconds: Math.round((Number(row.average_dwell_ms) || 0) / 1000),
             average_scroll_depth: Math.round(Number(row.average_scroll_depth) || 0),
