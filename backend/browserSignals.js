@@ -314,7 +314,7 @@ function recordProductEvent({ body, ip, userAgent, siteUrl }) {
 
 function findSignalApp(siteUrl) {
     const apps = db.prepare(`
-        SELECT id, name, url, log_exclude
+        SELECT id, name, url, log_exclude, log_filter
         FROM apps
         WHERE analytics_enabled = 1 AND url IS NOT NULL
     `).all();
@@ -324,7 +324,9 @@ function findSignalApp(siteUrl) {
 /** A page the app's catalog row excludes: another site's, or one that nobody measures (BestPresent). */
 function isExcludedPage(body, siteUrl) {
     const path = normalizePath(body?.path);
-    return Boolean(path) && matchesAny(path, findSignalApp(siteUrl)?.log_exclude);
+    const app = findSignalApp(siteUrl);
+    if (app?.name === 'BestPresent English') return !path || !matchesAny(path, app.log_filter);
+    return Boolean(path) && matchesAny(path, app?.log_exclude);
 }
 
 function recordBrowserSignal({ body, ip, userAgent, siteUrl }) {

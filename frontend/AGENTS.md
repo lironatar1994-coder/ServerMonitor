@@ -92,6 +92,7 @@
 - `PushSettings` also edits the device's categories, quiet hours and daily cap, lists recent insights, and offers app installation from the `beforeinstallprompt` event captured in `main.jsx`.
 - `PushSettings` subscribes a device through `public/sw.js` (push and notification clicks only, never fetch caching) and the installable `manifest.webmanifest`; iOS requires adding to the home screen first.
 
+- Keep BestPresent English visible on Websites even before its first visitor. Clients supports a visits goal.
 - AppDetails shows seven-day opt-in journey totals, draft, publication and open counts and a source breakdown for BestPresent English. Keep a missing report distinct from an empty cohort.
 
 ## Work Guidance

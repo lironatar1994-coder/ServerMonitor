@@ -79,6 +79,14 @@ function enrichLocation(ip) {
     }
 }
 
+function externalOrigin(referrer) {
+    try {
+        const url = new URL(referrer);
+        if (['http:', 'https:'].includes(url.protocol) && !/(^|\.)bestpresent\.gift\.?$/i.test(url.hostname)) return url.origin;
+    } catch { /* absent or malformed */ }
+    return null;
+}
+
 function ingestLine(app, line, sourceFileId, sourceOffset) {
     const entry = parseNginxAccessLine(line);
     if (!entry?.ip) return 0;
@@ -104,7 +112,7 @@ function ingestLine(app, line, sourceFileId, sourceOffset) {
         entry.method,
         entry.path,
         entry.status,
-        unnamed ? null : entry.referrer,
+        unnamed ? null : app.log_host === 'bestpresent.gift' ? externalOrigin(entry.referrer) : entry.referrer,
         entry.host,
         entry.userAgent,
         getAgentType(entry, line),
@@ -169,6 +177,11 @@ function findRotatedFile(logPath, sourceFileId) {
 }
 
 function initialBackfill(app, stat) {
+    // English monitoring starts at activation, even if shared access logs predate it.
+    if (app.log_host === 'bestpresent.gift') {
+        upsertState.run(app.id, app.log_path, getFileId(stat), stat.size, '', 1);
+        return 0;
+    }
     const bytesToRead = Math.min(stat.size, BACKFILL_BYTES);
     const start = stat.size - bytesToRead;
     const fd = fs.openSync(app.log_path, 'r');
@@ -314,6 +327,7 @@ function refreshStoredEventClassifications() {
 // Complete only the history before the earliest already stored request. This
 // avoids counting requests twice when a former live log has since been gzipped.
 function backfillArchivedLogs(app) {
+    if (app.log_host === 'bestpresent.gift') return 0;
     const crypto = require('crypto');
     const zlib = require('zlib');
     const signature = crypto.createHash('sha256').update(JSON.stringify([app.log_path, app.log_host, app.log_filter, app.log_exclude])).digest('hex').slice(0, 16);

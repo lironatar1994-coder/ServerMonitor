@@ -23,6 +23,7 @@ const {
 const { ingestApp, purgeExpiredEvents, refreshStoredEventClassifications } = require('../visitorAnalytics');
 const {
     findSignalApp,
+    isExcludedPage,
     isAuthorizedSignal,
     recordBrowserSignal,
     recordEngagementSignal,
@@ -98,13 +99,32 @@ test('retires removed production apps and seeds the new lawebs.co.il application
     for (const name of ['Desk', 'AllSee', 'Video Library', 'CV Manager']) assert.equal(app(name).analytics_enabled, 0, name);
 });
 
-test('BestPresent English has separate health checks and no visitor log collection', () => {
+test('BestPresent English watches only new public traffic on the English host', () => {
     const row = db.prepare("SELECT * FROM apps WHERE name='BestPresent English'").get();
     assert.equal(row.systemd_unit, 'bestpresent-en.service');
     assert.equal(row.url, 'https://bestpresent.gift/');
     assert.equal(row.health_url, 'http://127.0.0.1:3172/en/api/health');
-    assert.equal(row.log_path, null);
-    assert.equal(row.analytics_enabled + row.reporting_enabled, 0);
+    assert.equal(row.log_host, 'bestpresent.gift');
+    assert.equal(row.analytics_enabled + row.reporting_enabled, 2);
+    assert.equal(isExcludedPage({path: '/start'}, row.url), false);
+    for (const page of ['/account', '/create', '/api/me', '/start/edit', '/g/secret', '']) {
+        assert.equal(isExcludedPage({path: page}, row.url), true);
+    }
+    const log = path.join(tempDir, 'english.log');
+    const app = {...row, log_path: log};
+    const line = (page, host = row.log_host, ref = '-') => withRecentTimestamp(hostAwareLine)
+        .replace('sosbaderech.co.il', host).replace('GET / ', 'GET ' + page + ' ').replace('"-"', '"' + ref + '"') + '\n';
+    fs.writeFileSync(log, line('/help'));
+    assert.equal(ingestApp(app), 0);
+    fs.appendFileSync(log, line('/?utm_source=test', row.log_host, 'https://name.bestpresent.gift/private') +
+        line('/pricing', row.log_host, 'https://example.com/private?secret=1') +
+        line('/create') + line('/account') + line('/start/private') + line('/', 'gift.bestpresent.gift'));
+    assert.equal(ingestApp(app), 2);
+    assert.equal(ingestApp(app), 0);
+    assert.deepEqual(db.prepare('SELECT path, referrer FROM visitor_events WHERE app_id = ? ORDER BY source_offset').all(row.id),
+        [{path: '/', referrer: null}, {path: '/pricing', referrer: 'https://example.com'}]);
+    db.prepare('DELETE FROM visitor_events WHERE app_id = ?').run(row.id);
+    db.prepare('DELETE FROM visitor_ingestion_state WHERE app_id = ?').run(row.id);
     assert.equal(row.alerts_enabled, 1);
 });
 

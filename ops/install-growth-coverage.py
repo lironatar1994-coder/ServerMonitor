@@ -12,6 +12,7 @@ spec = importlib.util.spec_from_file_location('visitor_install', ROOT / 'ops/ins
 helper = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(helper)
 SITES = [
+    (helper.BESTPRESENT, 'bestpresent.gift', '', 'https://bestpresent.gift/'),
     ('lawebs.co.il.conf', 'lawebs.co.il', '/Koralevents2', 'https://lawebs.co.il/Koralevents2'),
     ('lawebs.co.il.conf', 'lawebs.co.il', '/Koralevents', 'https://lawebs.co.il/Koralevents'),
     ('lawebs.co.il.conf', 'lawebs.co.il', '/seder', 'https://lawebs.co.il/seder'),
@@ -57,6 +58,9 @@ def main():
             tag = f'<script defer src="/.well-known/server-monitor-growth.js" data-prefix="{prefix}"{helper.endpoint_attributes("growth", opts)}></script>'
             if host == 'lawebs.co.il' and not prefix:
                 tag += '<script defer src="/.well-known/server-monitor-portfolio.js"></script>'
+            if config == helper.BESTPRESENT:
+                maps.append(f"    ~^{re.escape(host)}:{helper.public_pages_pattern()} '{tag}';")
+                continue
             maps.append(f"    ~^(?:www\\.)?{re.escape(host)}:{suffix} '{tag}';")
         maps.append('}')
         write('/etc/nginx/conf.d/server-monitor-growth.conf', '\n'.join(maps)+'\n', 0o644)
@@ -102,16 +106,18 @@ def main():
                     f'    proxy_set_header X-Visitor-Site-Url "{site}";',
                     '    proxy_set_header X-Visitor-IP $remote_addr;',
                     '    proxy_set_header X-Visitor-User-Agent $http_user_agent;', '}']
-            write(snippet, '\n'.join(content)+'\n', 0o600)
+            write(snippet, '\n'.join(helper.restrict_gift_hosts(config, content))+'\n', 0o600)
             conf = helper.site_config(config)
-            conftext = conf.read_text(); include = f'    include {snippet};'
+            conftext = conf.read_text(); include = helper.monitor_include(config, snippet)
             for start, end in reversed(list(helper.server_blocks(conftext))):
                 block = conftext[start:end]
                 serving = 'location ' in block or re.search(r'include\s+/etc/nginx/snippets/[^;]*locations\.conf;', block)
                 if re.search(r'listen\s+[^;]*443', block) and serving and include not in block:
                     conftext = conftext[:start] + block[:-1] + '\n' + include + '\n}' + conftext[end:]
             if include not in conftext: raise RuntimeError('No serving TLS block: '+config)
-            write(conf, conftext); uncompress(conf)
+            write(conf, conftext)
+            if config != helper.BESTPRESENT:
+                uncompress(conf)
         validation = subprocess.run(['nginx', '-t'], capture_output=True, text=True)
         if validation.returncode:
             raise RuntimeError('Nginx validation failed: ' + validation.stderr[-1800:])

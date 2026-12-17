@@ -83,6 +83,9 @@ let browser;
       }
       await page.locator('.page h1').waitFor();
       await page.locator('.skeleton-stack,.page-loader').waitFor({ state: 'hidden' });
+      if (gifts && (route === '/visitors' || route === '/clients')) {
+        await page.getByText('BestPresent English', { exact: true }).first().waitFor({ timeout: 8000 });
+      }
       if (alenu && route === `/visitors/${alenu.id}`) {
         await page.locator('.alenu-journey h2').waitFor();
         await page.locator('.alenu-journey .skeleton-stack').waitFor({ state: 'hidden' });

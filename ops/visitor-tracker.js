@@ -100,7 +100,7 @@
     if (Date.now() - lastInteraction < 60000) return;
     lastInteraction = Date.now();
     fetch(endpoint, { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind: 'interaction', event_id: crypto.randomUUID(), session_id: session, webdriver: navigator.webdriver === true }) }).catch(() => {});
+      body: JSON.stringify({ kind: 'interaction', path: location.pathname, event_id: crypto.randomUUID(), session_id: session, webdriver: navigator.webdriver === true }) }).catch(() => {});
   };
   interactionEvents.forEach(type => addEventListener(type, interacted, { capture: true, passive: true }));
   let lastPath = '';

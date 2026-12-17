@@ -439,7 +439,10 @@ const productionApps = [
     { name: 'יומולדת', url: 'https://lawebs.co.il/yomuledet/', systemd_unit: 'yomuledet.service', health_url: 'http://127.0.0.1:3170/yomuledet/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     // Gift sites on its own domain (named gifts are <name>.bestpresent.co.il) and at lawebs.co.il/bestpresent.
     // Its privacy page promises no tracking tools: no tag and no visits on either address.
-    { name: 'BestPresent English', url: 'https://bestpresent.gift/', systemd_unit: 'bestpresent-en.service', health_url: 'http://127.0.0.1:3172/en/api/health', analytics_enabled: 0, reporting_enabled: 0 },
+    { name: 'BestPresent English', url: 'https://bestpresent.gift/', systemd_unit: 'bestpresent-en.service', health_url: 'http://127.0.0.1:3172/en/api/health',
+      log_path: sharedNginxLog, log_host: 'bestpresent.gift',
+      log_filter: require('../ops/bestpresent-pages.json').map(page => '=' + page).join('|'),
+      analytics_enabled: 1, reporting_enabled: 1 },
     { name: 'BestPresent', url: 'https://bestpresent.co.il/', systemd_unit: 'bestpresent.service', health_url: 'http://127.0.0.1:3171/bestpresent/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     // Desk's WhatsApp gateway; its connection state is checked separately in operational health.
     { name: 'Desk · וואטסאפ', systemd_unit: 'whatsapp-bot.service', health_url: 'http://127.0.0.1:3160/health', analytics_enabled: 0, reporting_enabled: 0 },

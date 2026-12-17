@@ -60,7 +60,7 @@
 - Keep Maavar exports encrypted; do not copy its plaintext document/database store into general backups.
 - Use explicit bounded roots, reject symlink escapes, expose a dry-run plan, and report failures truthfully.
 
-- Include the English BestPresent database and immutable uploads in verified backups. The catalog covers bestpresent.gift while its named gift hosts stay unmeasured. Check the aggregate service panel at each dashboard width and wait for the portfolio attribution collector before testing its contact link without navigation.
+- Include the English BestPresent database and immutable uploads in verified backups. Both installers share bestpresent-pages.json and the wildcard snippet include in bestpresent.gift.conf. Tag only those exact public paths on the bare host. Keep the app proxy unchanged and deny bridge access on named gift hosts. Check the aggregate service panel at each dashboard width and wait for the portfolio attribution collector before testing its contact link without navigation.
 
 - The relay readiness probe allows up to 65 seconds for first-start SQLite index builds. It still requires the public relay to reject unauthenticated access with HTTP 401.
 

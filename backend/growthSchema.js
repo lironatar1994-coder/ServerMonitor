@@ -75,6 +75,7 @@ function initializeGrowth(db) {
     if (!db.prepare('PRAGMA table_info(source_outcomes)').all().some(c=>c.name==='browser_session_hash')) db.exec("ALTER TABLE source_outcomes ADD COLUMN browser_session_hash TEXT NOT NULL DEFAULT ''");
     const now = new Date().toISOString();
     const descriptions = {
+        'BestPresent English': 'ביקורים באתר ליצירת אתרי מתנה',
         'Dfus Reuven': 'בקשות להצעת מחיר לפי שירות', 'Pinhas Ratzon': 'פניות רלוונטיות לפי תחום שירות',
         'Libi Diamonds': 'התעניינות במוצרים ופניות', 'PDF Studio': 'השלמת פעולות והורדת תוצאה',
         'Koral Events': 'הרשמות לאירועים', 'Koral Events 2': 'הרשמות לאירועים',
@@ -84,7 +85,7 @@ function initializeGrowth(db) {
         const inserted = db.prepare('INSERT OR IGNORE INTO growth_profiles(app_id,objective,created_at) VALUES(?,?,?)')
             .run(app.id, descriptions[app.name] || 'פניות והתעניינות בשירותים', now);
         if (inserted.changes) db.prepare('INSERT INTO growth_goals(app_id,title,metric,created_at) VALUES(?,?,?,?)')
-            .run(app.id, descriptions[app.name] || 'פעולות ליצירת קשר', app.name === 'PDF Studio' ? 'tool_completed' : 'lead_received', now);
+            .run(app.id, descriptions[app.name] || 'פעולות ליצירת קשר', app.name === 'BestPresent English' ? 'sessions' : app.name === 'PDF Studio' ? 'tool_completed' : 'lead_received', now);
     }
 }
 module.exports = { initializeGrowth };

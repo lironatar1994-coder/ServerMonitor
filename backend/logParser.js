@@ -172,6 +172,8 @@ function splitConfig(value) {
 // that starts with `/miluim` (`/miluim`, `/miluim-guide.html`), for page families outside one folder.
 function pathMatches(path, filter) {
     const value = String(filter || '').trim();
+    // =/ matches the root alone, and =/start never includes descendants.
+    if (value.startsWith('=/')) return path === value.slice(1);
     if (value.endsWith('*')) return value.length > 2 && String(path).startsWith(value.slice(0, -1));
     const base = value.replace(/\/$/, '');
     return path === base || String(path).startsWith(base + '/');

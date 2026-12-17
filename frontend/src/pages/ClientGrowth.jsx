@@ -9,7 +9,7 @@ import { getSessionSnapshot } from '../lib/session';
 import { PROJECT_NAMES } from '../lib/analyticsLabels';
 
 const EditAction = props => getSessionSnapshot()?.role === 'owner' ? <IconAction icon={Pencil} {...props}/> : null;
-const metrics = { contact_click: 'ביקורים עם לחיצת קשר', form_start: 'ביקורים עם התחלת טופס', form_submit: 'ביקורים עם ניסיון שליחה', lead_received: 'פניות שנקלטו ודווחו', won: 'פניות שסומנו כהצלחה', tool_completed: 'פעולות שהושלמו', file_downloaded: 'הורדות קובץ' };
+const metrics = { sessions: 'ביקורים', contact_click: 'ביקורים עם לחיצת קשר', form_start: 'ביקורים עם התחלת טופס', form_submit: 'ביקורים עם ניסיון שליחה', lead_received: 'פניות שנקלטו ודווחו', won: 'פניות שסומנו כהצלחה', tool_completed: 'פעולות שהושלמו', file_downloaded: 'הורדות קובץ' };
 const leadStatuses = { new: 'חדש', working: 'בטיפול', contacted: 'נוצר קשר', qualified: 'פנייה מתאימה', completed: 'טופל במקור', won: 'נסגר בהצלחה', lost: 'לא נסגר', irrelevant: 'לא רלוונטי' };
 const placements = { header: 'תפריט', hero: 'פתיח', floating: 'כפתור צף', contact: 'אזור קשר', footer: 'תחתית', content: 'תוכן' };
 const actions = { contact_click: 'לחיצת קשר', project_open: 'פתיחת פרויקט', outbound_click: 'מעבר לאתר פעיל' };

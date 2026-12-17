@@ -17,6 +17,17 @@ INSTALLERS = [(load('install-visitor-coverage'), 0), (load('install-growth-cover
 
 
 class Untracked(unittest.TestCase):
+    def test_bestpresent_public_routes(self):
+        visitor, growth = [module for module, _ in INSTALLERS]
+        pattern = re.compile(visitor.public_pages_pattern())
+        for page in ('/', '/start', '/pricing', '/christmas-gift-website'):
+            self.assertTrue(pattern.match(page), page)
+        for page in ('/account', '/create', '/g/code', '/start/secret', '/private', '/api/health'):
+            self.assertFalse(pattern.match(page), page)
+        for module in (visitor, growth):
+            self.assertEqual(sum(row[0] == visitor.BESTPRESENT for row in module.SITES), 1)
+        self.assertIn('return 404', visitor.restrict_gift_hosts(visitor.BESTPRESENT, ['location = /x {'])[1])
+
     def check(self, page, expected):
         for module, flags in INSTALLERS:
             for host in ('lawebs.co.il', 'www.lawebs.co.il'):

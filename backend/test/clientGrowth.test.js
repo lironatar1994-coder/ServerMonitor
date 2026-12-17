@@ -23,7 +23,11 @@ test('migration is repeatable and preserves edited goals and canonical-only clie
     const before = db.prepare('SELECT COUNT(*) AS n FROM growth_goals').get().n;
     require('../growthSchema').initializeGrowth(db);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM growth_goals').get().n, before);
-    assert.equal(growth.overview({}).sites.length, 14);
+    const sites = growth.overview({}).sites;
+    assert.equal(sites.length, 15);
+    const english = sites.find(site => site.url === 'https://bestpresent.gift/');
+    assert.equal(growth.detail(english.id, {}).goals[0].metric, 'sessions');
+    assert.ok(!sites.some(site => site.name === 'BestPresent'));
     assert.throws(() => growth.detail(db.prepare("SELECT id FROM apps WHERE name='Desk'").get().id, {}), /לא נמצא/);
 });
 test('browser actions deduplicate, strip unsupported fields and cannot forge confirmed leads', () => {

@@ -1,13 +1,41 @@
 #!/usr/bin/env python3
 """Install missing public-site signals without changing application builds or CMS data."""
 from pathlib import Path
+import json
 import re
 import shutil
 import subprocess
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+BESTPRESENT = 'bestpresent.gift.conf'
+
+
+def public_pages_pattern():
+    pages = json.loads(Path(__file__).with_name('bestpresent-pages.json').read_text())
+    return '(?:' + '|'.join(re.escape(page) for page in pages) + ')$'
+
+
+def monitor_include(config, snippet):
+    if config == BESTPRESENT:
+        return '    include /etc/nginx/snippets/monitor-*-bestpresent.gift.conf;'
+    return f'    include {snippet};'
+
+
+def restrict_gift_hosts(config, lines):
+    if config != BESTPRESENT:
+        return lines
+    # This TLS server also serves wildcard gift hosts.
+    result = []
+    for line in lines:
+        result.append(line)
+        if line.startswith('location '):
+            result.append('    if ($host != bestpresent.gift) { return 404; }')
+    return result
+
+
 SITES = [
+    (BESTPRESENT, ['bestpresent.gift'], '', 'https://bestpresent.gift/', False),
     ('pinhasratzon.co.il.conf', ['pinhasratzon.co.il', 'www.pinhasratzon.co.il'], '', 'https://pinhasratzon.co.il/', False),
     ('dfusreuven.co.il.conf', ['dfusreuven.co.il', 'www.dfusreuven.co.il'], '', 'https://www.dfusreuven.co.il/', False),
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/Koralevents2', 'https://lawebs.co.il/Koralevents2', False),
@@ -79,6 +107,8 @@ def main():
             opts = extra[0] if extra else {}
             host_pattern = '(?:' + '|'.join(re.escape(host) for host in hosts) + ')'
             suffix = re.escape(opts['match']) if opts.get('match') else re.escape(prefix) + '(?:/|$)' if prefix else '/'
+            if config == BESTPRESENT:
+                suffix = public_pages_pattern()
             attributes = endpoint_attributes('visitor', opts) + (' data-engagement="1"' if opts.get('engagement') else '')
             tag = f'<script defer src="/.well-known/server-monitor-visitor.js" data-prefix="{prefix}" data-native-rewrite="{int(native)}"{attributes}></script>'
             maps.append(f"    ~^{host_pattern}:{suffix} '{tag}';")
@@ -114,10 +144,10 @@ def main():
                     f'    proxy_set_header X-Visitor-Site-Url "{site}";',
                     '    proxy_set_header X-Visitor-IP $remote_addr;',
                     '    proxy_set_header X-Visitor-User-Agent $http_user_agent;', '}']
-            write(snippet, '\n'.join(content) + '\n', 0o600)
+            write(snippet, '\n'.join(restrict_gift_hosts(config, content)) + '\n', 0o600)
             conf = site_config(config)
             text = conf.read_text()
-            include = f'    include {snippet};'
+            include = monitor_include(config, snippet)
             blocks = list(server_blocks(text))
             for start, end in reversed(blocks):
                 block = text[start:end]
@@ -127,7 +157,8 @@ def main():
                     text = text[:start] + block + text[end:]
             if include not in text: raise RuntimeError('No serving TLS block found: ' + config)
             write(conf, text)
-            uncompress(conf)
+            if config != BESTPRESENT:
+                uncompress(conf)
         subprocess.run(['nginx', '-t'], check=True, capture_output=True)
         subprocess.run(['systemctl', 'reload', 'nginx'], check=True)
         print(f'Visitor coverage installed for {len(SITES)} sites; backup: ' + str(backup))

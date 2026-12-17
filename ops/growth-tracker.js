@@ -8,6 +8,8 @@
   const scope = /^[a-z0-9-]{1,32}$/.test(script?.dataset.scope || '') ? script.dataset.scope : '';
   const endpoint = /^\/\.well-known\/vee-growth-signal(?:-[a-z0-9-]{1,32})?$/.test(script?.dataset.endpoint || '')
     ? script.dataset.endpoint : `${prefix}/.well-known/vee-growth-signal`;
+  const externalHost = host => host !== location.hostname &&
+    !(location.hostname === 'bestpresent.gift' && /(^|\.)bestpresent\.gift\.?$/i.test(host));
   const portfolio = /^(www\.)?lawebs\.co\.il$/.test(location.hostname) && !prefix;
   // Native collectors share this host-wide flag; the monitor also drops flagged requests server-side.
   const internalParam = new URLSearchParams(location.search).get('monitor_internal');
@@ -46,7 +48,7 @@
     // An explicitly tagged new arrival replaces the session's source, even in the same tab.
     if (!attribution || safeTag(query.get('utm_source'))) {
       let referrer = '';
-      try { const ref = new URL(document.referrer); if (ref.hostname !== location.hostname) referrer = ref.hostname; } catch { /* no referrer */ }
+      try { const ref = new URL(document.referrer); if (externalHost(ref.hostname)) referrer = ref.hostname; } catch { /* no referrer */ }
       const tagged = safeTag(query.get('utm_source'));
       attribution = { source: tagged || safeTag(referrer),
         medium: safeTag(query.get('utm_medium')), campaign: safeTag(query.get('utm_campaign')),
@@ -56,7 +58,7 @@
   } catch {
     session = visitor = random();
     const query = new URLSearchParams(location.search);
-    let host = ''; try { const ref = new URL(document.referrer); if(ref.hostname!==location.hostname)host=ref.hostname; } catch { /* no referrer */ }
+    let host = ''; try { const ref = new URL(document.referrer); if(externalHost(ref.hostname))host=ref.hostname; } catch { /* no referrer */ }
     const source = safeTag(query.get('utm_source'));
     attribution = { source: source || safeTag(host), medium: safeTag(query.get('utm_medium')), campaign: safeTag(query.get('utm_campaign')),
       content: safeTag(query.get('utm_content')), evidence: source ? 'tagged' : host ? 'referrer' : 'unknown' };

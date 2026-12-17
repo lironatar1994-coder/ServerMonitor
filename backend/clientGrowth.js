@@ -1,7 +1,7 @@
 const db = require('./database');
 const { campaignTag } = require('./growthSignals');
 const DAY = 86400000;
-const METRICS = ['contact_click', 'form_start', 'form_submit', 'lead_received', 'won', 'tool_completed', 'file_downloaded'];
+const METRICS = ['sessions', 'contact_click', 'form_start', 'form_submit', 'lead_received', 'won', 'tool_completed', 'file_downloaded'];
 const LEAD_STATUSES = ['new', 'working', 'contacted', 'qualified', 'completed', 'won', 'lost', 'irrelevant'];
 const TASK_STATUSES = ['planned', 'working', 'waiting_client', 'published', 'done', 'cancelled'];
 const now = () => new Date().toISOString();

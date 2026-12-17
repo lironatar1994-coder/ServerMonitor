@@ -142,6 +142,7 @@ const VisitorOverview = () => {
   // Sites without activity or issues fold under one row so the active ones stay in view.
   const foldIdle = filter === "all" && !search.trim() && sort !== "name";
   const isIdle = (site) =>
+    site.url !== "https://bestpresent.gift/" &&
     !Number(site.browser_signal_sessions) &&
     !Number(site.previous) &&
     site.health?.status === "online";
