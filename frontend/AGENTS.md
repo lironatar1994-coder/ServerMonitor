@@ -92,6 +92,8 @@
 - `PushSettings` also edits the device's categories, quiet hours and daily cap, lists recent insights, and offers app installation from the `beforeinstallprompt` event captured in `main.jsx`.
 - `PushSettings` subscribes a device through `public/sw.js` (push and notification clicks only, never fetch caching) and the installable `manifest.webmanifest`; iOS requires adding to the home screen first.
 
+- AppDetails shows seven-day opt-in journey totals, draft, publication and open counts and a source breakdown for BestPresent English. Keep a missing report distinct from an empty cohort.
+
 ## Work Guidance
 
 - Compose screens from `AnalyticsParts` primitives instead of adding per-page layout classes; extend the kit when a genuinely new pattern appears.

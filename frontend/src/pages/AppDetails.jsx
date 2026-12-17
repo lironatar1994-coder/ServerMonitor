@@ -18,6 +18,32 @@ import SiteLink from "../components/SiteLink";
 
 const ACTION_LABEL = { start: "הפעלה", stop: "עצירה", restart: "הפעלה מחדש" };
 
+const channels = { facebook: "Facebook", instagram: "Instagram", whatsapp: "WhatsApp", reddit: "Reddit", direct: "ישיר", search: "חיפוש", other: "אחר" };
+
+function GiftActivity({ rows }) {
+  const count = key => rows.reduce((n, row) => n + row[key], 0);
+  const sources = [...new Set(["facebook", "instagram", "whatsapp", ...(rows || []).map(row => row.channel)])];
+  return (
+    <Panel title="מסלולים שהתחילו ב־7 הימים האחרונים">
+      {rows ? (
+        <div className="grid grid--1-2">
+          <dl className="spec-list">
+            {[["journeys","התחילו"],["drafts","יצרו טיוטה"],["published","פרסמו אתר"],["opened","המתנה נפתחה"]].map(([key,label]) =>
+              <div key={key}><dt>{label}</dt><dd>{count(key)}</dd></div>)}
+          </dl>
+          <dl className="spec-list">
+            {sources.map(key => {
+              const row = rows.find(r => r.channel === key);
+              return <div key={key}><dt>{channels[key]}</dt><dd>{row?.journeys || 0} התחילו · {row?.published || 0} פרסמו</dd></div>;
+            })}
+          </dl>
+        </div>
+      ) : <p>נתוני המסלולים אינם זמינים כרגע.</p>}
+      <small>רק מסלולים עם הסכמה למדידה. כל שלב נספר פעם אחת למסלול.</small>
+    </Panel>
+  );
+}
+
 const AppDetails = () => {
   const owner = getSessionSnapshot()?.role === "owner";
   const { id } = useParams();
@@ -124,6 +150,7 @@ const AppDetails = () => {
                 <span>{connection.detail}</span>
               </div>
             )}
+            {app.giftActivity !== undefined && <GiftActivity rows={app.giftActivity} />}
             {owner && app.name === "אבטחת SSH" ? (
               <SshSecurityTemplate app={app} />
             ) : (

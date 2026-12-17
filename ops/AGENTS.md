@@ -60,6 +60,8 @@
 - Keep Maavar exports encrypted; do not copy its plaintext document/database store into general backups.
 - Use explicit bounded roots, reject symlink escapes, expose a dry-run plan, and report failures truthfully.
 
+- Include the English BestPresent database and immutable uploads in verified backups. The catalog covers bestpresent.gift while its named gift hosts stay unmeasured. Check the aggregate service panel at each dashboard width and wait for the portfolio attribution collector before testing its contact link without navigation.
+
 ## Recovery and release
 
 - `deploy_linux.sh` creates/validates `/root/.server-monitor-auth-key` (32 bytes, mode 0600), keeps a separate verified copy under root-only `/root/server-monitor-key-backups/auth.key`, exports production/canonical-origin/vault settings and verifies through the existing bounded browser service.

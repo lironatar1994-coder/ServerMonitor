@@ -201,8 +201,6 @@ db.exec(`
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
-    CREATE INDEX IF NOT EXISTS idx_visitor_events_app_time
-        ON visitor_events (app_id, occurred_at DESC);
     CREATE INDEX IF NOT EXISTS idx_visitor_events_app_ip_time
         ON visitor_events (app_id, ip, occurred_at DESC);
     CREATE INDEX IF NOT EXISTS idx_visitor_events_app_bot_time
@@ -336,7 +334,15 @@ try {
 db.exec(`
     CREATE INDEX IF NOT EXISTS idx_visitor_events_app_page_time
         ON visitor_events (app_id, is_bot, is_page_view, occurred_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_visitor_events_time ON visitor_events (occurred_at);
+    -- Range summaries and per-site rankings can scan narrow indexes instead of loading every request body.
+    CREATE INDEX IF NOT EXISTS idx_visitor_range_stats ON visitor_events
+        (occurred_at, is_bot, is_page_view, ip, bot_classification);
+    CREATE INDEX IF NOT EXISTS idx_visitor_app_stats ON visitor_events
+        (app_id, occurred_at DESC, is_bot, is_page_view, ip);
+    CREATE INDEX IF NOT EXISTS idx_visitor_page_time ON visitor_events
+        (occurred_at DESC, ip) WHERE is_bot = 0 AND is_page_view = 1;
+    DROP INDEX IF EXISTS idx_visitor_events_time;
+    DROP INDEX IF EXISTS idx_visitor_events_app_time;
     CREATE INDEX IF NOT EXISTS idx_visitor_candidate_ip_time
         ON visitor_events (ip, occurred_at) WHERE is_bot = 0 AND is_page_view = 1;
     CREATE INDEX IF NOT EXISTS idx_visitor_candidate_app_ip_time
@@ -433,6 +439,7 @@ const productionApps = [
     { name: 'יומולדת', url: 'https://lawebs.co.il/yomuledet/', systemd_unit: 'yomuledet.service', health_url: 'http://127.0.0.1:3170/yomuledet/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     // Gift sites on its own domain (named gifts are <name>.bestpresent.co.il) and at lawebs.co.il/bestpresent.
     // Its privacy page promises no tracking tools: no tag and no visits on either address.
+    { name: 'BestPresent English', url: 'https://bestpresent.gift/', systemd_unit: 'bestpresent-en.service', health_url: 'http://127.0.0.1:3172/en/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'BestPresent', url: 'https://bestpresent.co.il/', systemd_unit: 'bestpresent.service', health_url: 'http://127.0.0.1:3171/bestpresent/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     // Desk's WhatsApp gateway; its connection state is checked separately in operational health.
     { name: 'Desk · וואטסאפ', systemd_unit: 'whatsapp-bot.service', health_url: 'http://127.0.0.1:3160/health', analytics_enabled: 0, reporting_enabled: 0 },

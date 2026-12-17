@@ -31,6 +31,7 @@ DATABASES = {
     'seder': '/var/lib/seder/seder.db',
     'dfus-suppliers': '/var/lib/dfus-reuven/store/suppliers.db',
     'yomuledet': '/var/lib/yomuledet/yomuledet.db',
+    'bestpresent-en': '/var/lib/bestpresent-en/bestpresent.db',
     'bestpresent': '/var/lib/bestpresent/bestpresent.db',
 }
 ASSETS = {
@@ -42,12 +43,13 @@ ASSETS = {
     'dfus-store': Path('/var/lib/dfus-reuven/store'),
     'dfus-legacy-quotes': Path('/var/lib/dfus-reuven/quotes'),
     'yomuledet-uploads': Path('/var/lib/yomuledet/uploads'),
+    'bestpresent-en-uploads': Path('/var/lib/bestpresent-en/uploads'),
     'bestpresent-uploads': Path('/var/lib/bestpresent/uploads'),
     'ball-coaster-library': Path('/var/lib/private/ball-coaster'),
 }
 # Their apps never write into a file they have finished: a new one takes its place. A copy made while files
 # come and go holds all the others whole, which is not so for a store that is rewritten in place.
-WRITTEN_ONCE = {'koral-uploads', 'koral2-uploads', 'yomuledet-uploads', 'bestpresent-uploads'}
+WRITTEN_ONCE = {'koral-uploads', 'koral2-uploads', 'yomuledet-uploads', 'bestpresent-uploads', 'bestpresent-en-uploads'}
 FREE_FLOOR = 512 * 1024**2
 BACKUP_BUDGET = 2 * 1024**3
 AUTH_KEY = Path('/root/.server-monitor-auth-key')
@@ -74,7 +76,7 @@ GROWTH_URLS = ['https://pinhasratzon.co.il/',
 MONITOR_LOG = '/var/log/nginx/monitor_host_access.log'
 UNOWNED_HOST_REQUESTS = 40
 # Not sites of their own. A leading dot is every name under that domain: each BestPresent gift may have one.
-INFRASTRUCTURE_HOSTS = {'monitor.vee-app.co.il', '63.250.61.126.sslip.io', '.bestpresent.co.il'}
+INFRASTRUCTURE_HOSTS = {'monitor.vee-app.co.il', '63.250.61.126.sslip.io', '.bestpresent.co.il', '.bestpresent.gift'}
 
 def run(args, timeout=60):
     p = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
@@ -265,7 +267,7 @@ def prune_snapshots():
 
 RELEASE_BASES = [Path('/opt') / name for name in ('koralevents', 'koralevents2', 'maavar', 'lawebs-portfolio',
                                                   'cv-manager', 'pizza-manager-platform', 'desk', 'allsee',
-                                                  'yomuledet', 'whatsapp-bot', 'bestpresent')]
+                                                  'yomuledet', 'whatsapp-bot', 'bestpresent', 'bestpresent-en')]
 BUILD_ROOTS = [Path(p) for p in (
     '/root/OnYourWay/frontend', '/root/sos-landing-standalone',
     '/root/DfusReuven-live', '/root/Seder', '/root/PDFStudio')]

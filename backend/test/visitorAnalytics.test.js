@@ -98,6 +98,16 @@ test('retires removed production apps and seeds the new lawebs.co.il application
     for (const name of ['Desk', 'AllSee', 'Video Library', 'CV Manager']) assert.equal(app(name).analytics_enabled, 0, name);
 });
 
+test('BestPresent English has separate health checks and no visitor log collection', () => {
+    const row = db.prepare("SELECT * FROM apps WHERE name='BestPresent English'").get();
+    assert.equal(row.systemd_unit, 'bestpresent-en.service');
+    assert.equal(row.url, 'https://bestpresent.gift/');
+    assert.equal(row.health_url, 'http://127.0.0.1:3172/en/api/health');
+    assert.equal(row.log_path, null);
+    assert.equal(row.analytics_enabled + row.reporting_enabled, 0);
+    assert.equal(row.alerts_enabled, 1);
+});
+
 test('BestPresent is watched as a service and never measured', () => {
     const row = db.prepare(`SELECT url, systemd_unit, pm2_name, health_url, log_path, log_host, log_filter,
         analytics_enabled, reporting_enabled, alerts_enabled FROM apps WHERE name = 'BestPresent'`).get();

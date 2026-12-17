@@ -72,11 +72,15 @@ let browser;
   await context.addCookies([{ name: '__Host-monitor', value: token, url: new URL(monitor).origin, httpOnly: true, secure: true, sameSite: 'Strict' }]);
   await check('monitor-identity-cannot-open-vault', async () => { const r = await fetch(monitor + '/api/vault/status', { headers: { Authorization: `Bearer ${token}` } }); assert.equal(r.status, 403); });
   const alenu = db.prepare("SELECT id FROM apps WHERE name='Alenu'").get();
-  const routes = ['/visitors', `/visitors/${app.id}`, ...(alenu ? [`/visitors/${alenu.id}`, `/visitors/${alenu.id}?view=sources`] : []), '/infrastructure', '/services', `/services/${app.id}`, '/settings', '/clients', `/clients/${app.id}`];
+  const gifts = db.prepare("SELECT id FROM apps WHERE systemd_unit='bestpresent-en.service'").get();
+  const routes = [...(gifts ? [`/services/${gifts.id}`] : []), '/visitors', `/visitors/${app.id}`, ...(alenu ? [`/visitors/${alenu.id}`, `/visitors/${alenu.id}?view=sources`] : []), '/infrastructure', '/services', `/services/${app.id}`, '/settings', '/clients', `/clients/${app.id}`];
   for (const width of [1365, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of routes) await check(`monitor-${width}${route}`, async () => {
-      await page.goto(monitor + route);
+      await page.goto(monitor + route, { waitUntil: 'domcontentloaded' });
+      if (gifts && route === `/services/${gifts.id}`) {
+        await page.getByText('Facebook', { exact: true }).first().waitFor({ timeout: 8000 });
+      }
       await page.locator('.page h1').waitFor();
       await page.locator('.skeleton-stack,.page-loader').waitFor({ state: 'hidden' });
       if (alenu && route === `/visitors/${alenu.id}`) {
@@ -142,10 +146,14 @@ let browser;
     await page.goto('https://lawebs.co.il/work/miryam/');
     // Observe the click without opening WhatsApp or sending any message.
     await page.locator('#contact').scrollIntoViewIfNeeded();
-    await page.evaluate(() => document.addEventListener('click', e => { if (e.target.closest('a[href*="wa.me"]')) e.preventDefault(); }, { once: true }));
-    const response = page.waitForResponse(r => r.url().endsWith('/.well-known/vee-growth-signal') && r.request().postDataJSON()?.event_type === 'contact_click');
-    await page.locator('#contact a[href*="wa.me"]').click();
-    const r = await response; assert.ok(r.ok());
+    await page.waitForFunction(() => typeof window.__monitorAttribution === 'function', null, { timeout: 5000 });
+    const link = page.locator('#contact a[href*="wa.me"]');
+    // Keep the link in place and suppress its default navigation even if a different click occurs first.
+    await link.evaluate(a => a.addEventListener('click', event => event.preventDefault(), true));
+    const receipt = () => page.waitForResponse(r => r.url().endsWith('/.well-known/vee-growth-signal') &&
+      r.request().postDataJSON()?.event_type === 'contact_click', { timeout: 4500 });
+    const [r] = await Promise.all([receipt(), link.click({ timeout: 4000 })]);
+    assert.ok(r.ok());
     const sent = r.request().postDataJSON(); assert.equal(sent.project, 'miryam'); assert.equal(sent.placement, 'contact');
   });
   await page.setViewportSize({ width: 1365, height: 900 });
@@ -179,6 +187,7 @@ let browser;
   const signalDeadline = Math.min(Date.now() + 55000, result.checked + 160000);
   const sites = db.prepare("SELECT id,name,url FROM apps WHERE analytics_enabled=1 AND reporting_enabled=1 AND url IS NOT NULL AND trim(url)<>'' ORDER BY id").all();
   for (const site of sites) await check(`site-browser-signal-${site.name}`, async () => {
+    assert.ok(Date.now() < signalDeadline, 'Canonical signal check exceeded its runtime budget');
     const signalPage = await context.newPage();
     await signalPage.route('**/*', route => ['image', 'font', 'media'].includes(route.request().resourceType()) ? route.abort() : route.continue());
     try {

@@ -163,6 +163,8 @@ class Backups(unittest.TestCase):
         self.assertFalse(folders[31].exists())
 
     def test_bestpresent_database_and_pictures_are_in_the_snapshot(self):
+        self.assertEqual(DATABASES['bestpresent-en'], '/var/lib/bestpresent-en/bestpresent.db')
+        self.assertEqual(ASSETS['bestpresent-en-uploads'], Path('/var/lib/bestpresent-en/uploads'))
         self.assertEqual(DATABASES['bestpresent'], '/var/lib/bestpresent/bestpresent.db')
         self.assertEqual(ASSETS['bestpresent-uploads'], Path('/var/lib/bestpresent/uploads'))
         # Like every other app's: a path that is not there is an error, never a snapshot without it.
@@ -360,7 +362,7 @@ class LiveFolders(unittest.TestCase):
 
     def test_the_folders_whose_files_are_written_once(self):
         # A name put here accepts copies of a folder that was changing: its app must never write a file over.
-        self.assertEqual(WRITTEN_ONCE, {'koral-uploads', 'koral2-uploads', 'yomuledet-uploads', 'bestpresent-uploads'})
+        self.assertEqual(WRITTEN_ONCE, {'koral-uploads', 'koral2-uploads', 'yomuledet-uploads', 'bestpresent-uploads', 'bestpresent-en-uploads'})
         self.assertLessEqual(WRITTEN_ONCE, set(ASSETS))
 
     def test_a_damaged_copy_fails_the_snapshot(self):
