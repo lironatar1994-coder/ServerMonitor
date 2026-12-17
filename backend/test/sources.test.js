@@ -14,9 +14,17 @@ const app = (name) => db.prepare('SELECT * FROM apps WHERE name = ?').get(name);
 
 test('campaign tags and referring hosts map to channels', () => {
     const cases = [['google.co.il', '', 'google'], ['l.facebook.com', '', 'facebook'], ['wa', '', 'whatsapp'], ['whatsapp', 'link', 'whatsapp'],
+        ['reddit', 'social', 'reddit'], ['old.reddit.com', '', 'reddit'], ['redd.it', '', 'reddit'], ['notreddit.com', '', 'referral'],
         ['l.instagram.com', '', 'instagram'], ['chatgpt.com', '', 'ai'], ['newsletter', '', 'email'], ['partner', 'email', 'email'],
         ['', '', 'direct'], ['blog.example.com', '', 'referral'], ['flyer', '', 'other'], ['t.co', '', 'x'], ['gbp', '', 'google_business']];
     for (const [source, medium, channel] of cases) assert.equal(sources.channelOf(source, medium), channel, source);
+});
+
+test('Reddit short links preserve the BestPresent campaign and placement', () => {
+    const site = app('BestPresent English');
+    const link = sources.validateLink(db, { app_id: site.id, code: 'rd-founders', channel: 'reddit', medium: 'social', campaign: 'founders', path: '/' });
+    assert.equal(sources.suggestCode(db, site.id, 'reddit'), 'rd');
+    assert.equal(sources.destination(link), 'https://bestpresent.gift/?utm_source=reddit&utm_medium=social&utm_campaign=founders&utm_content=rd-founders');
 });
 
 test('sessions per channel count contact clicks once and ignore automation', () => {

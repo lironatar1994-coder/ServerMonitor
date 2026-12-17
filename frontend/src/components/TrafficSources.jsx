@@ -7,7 +7,7 @@ import { apiFetch, rangeQuery } from '../lib/api';
 import { formatNumber, formatDateTime } from '../lib/format';
 import { getSessionSnapshot } from '../lib/session';
 
-const SHORT_CODES = { whatsapp: 'wa', facebook: 'fb', instagram: 'ig', tiktok: 'tt', google_business: 'g', email: 'mail', sms: 'sms', qr: 'qr', linkedin: 'in', youtube: 'yt', telegram: 'tg' };
+const SHORT_CODES = { whatsapp: 'wa', facebook: 'fb', reddit: 'rd', instagram: 'ig', tiktok: 'tt', google_business: 'g', email: 'mail', sms: 'sms', qr: 'qr', linkedin: 'in', youtube: 'yt', telegram: 'tg' };
 const share = (part, total) => (total ? Math.round((part / total) * 100) : 0);
 
 /** Channels, campaigns and referring sites for one site, from the anonymous action tracker. */

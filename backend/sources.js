@@ -5,12 +5,12 @@ const crypto = require('crypto');
 
 const CHANNELS = {
     google: 'גוגל', bing: 'Bing', search: 'מנועי חיפוש אחרים', google_business: 'פרופיל העסק בגוגל',
-    facebook: 'פייסבוק', instagram: 'אינסטגרם', whatsapp: 'וואטסאפ', tiktok: 'טיקטוק', youtube: 'יוטיוב',
+    facebook: 'פייסבוק', reddit: 'Reddit', instagram: 'אינסטגרם', whatsapp: 'וואטסאפ', tiktok: 'טיקטוק', youtube: 'יוטיוב',
     linkedin: 'לינקדאין', x: 'X (טוויטר)', telegram: 'טלגרם', email: 'דוא״ל', sms: 'SMS', qr: 'קוד QR',
     ai: 'צ׳אטבוטים (ChatGPT ועוד)', referral: 'אתרים אחרים', direct: 'ישיר / לא ידוע', other: 'אחר'
 };
 // Channels a tracked link can be published on.
-const LINK_CHANNELS = ['whatsapp', 'facebook', 'instagram', 'tiktok', 'google_business', 'email', 'sms', 'qr', 'linkedin', 'youtube', 'telegram', 'other'];
+const LINK_CHANNELS = ['whatsapp', 'facebook', 'reddit', 'instagram', 'tiktok', 'google_business', 'email', 'sms', 'qr', 'linkedin', 'youtube', 'telegram', 'other'];
 
 const RULES = [
     [/^(?:google_business|gbp|google-business|gmb)$/, 'google_business'],
@@ -18,6 +18,7 @@ const RULES = [
     [/(?:^|\.)bing\.com$|^bing$/, 'bing'],
     [/duckduckgo|yahoo|yandex|ecosia|baidu|search\.brave/, 'search'],
     [/^(?:fb|facebook)$|(?:^|\.)facebook\.com$|^fb\.me$/, 'facebook'],
+    [/^reddit$|(?:^|\.)(?:reddit\.com|redd\.it)$/, 'reddit'],
     [/^(?:ig|instagram)$|(?:^|\.)instagram\.com$/, 'instagram'],
     [/^(?:wa|whatsapp)$|whatsapp\.com$|^wa\.me$/, 'whatsapp'],
     [/tiktok/, 'tiktok'],
@@ -165,7 +166,7 @@ function listLinks(db, appId) {
 
 function suggestCode(db, appId, channel) {
     const { host } = siteOf(db, appId);
-    const base = { whatsapp: 'wa', facebook: 'fb', instagram: 'ig', tiktok: 'tt', google_business: 'g', email: 'mail', sms: 'sms', qr: 'qr', linkedin: 'in', youtube: 'yt', telegram: 'tg' }[channel] || 'link';
+    const base = { whatsapp: 'wa', facebook: 'fb', reddit: 'rd', instagram: 'ig', tiktok: 'tt', google_business: 'g', email: 'mail', sms: 'sms', qr: 'qr', linkedin: 'in', youtube: 'yt', telegram: 'tg' }[channel] || 'link';
     for (let i = 0; i < 50; i++) {
         const code = i ? `${base}${i + 1}` : base;
         if (!db.prepare('SELECT 1 FROM tracked_links WHERE host = ? AND code = ?').get(host, code)) return code;
