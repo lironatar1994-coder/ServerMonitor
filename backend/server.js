@@ -76,6 +76,10 @@ app.use((error, req, res, next) => {
 if (require.main === module) app.listen(PORT, '127.0.0.1', () => {
     require('./monitor');
     console.log(`Server Monitor API running on port ${PORT}`);
+    if (process.env.NODE_ENV === 'production' && process.platform === 'linux') {
+        try { require('./bestPresentCampaigns').start(require('./database')); }
+        catch (error) { console.error('BestPresent campaign service unavailable', error.message); }
+    }
     startVisitorIngestion();
     startEmailReports();
     require('./growthSources').startGrowthSources();
