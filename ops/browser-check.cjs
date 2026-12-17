@@ -98,7 +98,8 @@ let browser;
   }
   if (gifts) await check('monitor-bestpresent-scroll', async () => {
     await page.goto(monitor + `/visitors/${gifts.id}?view=scroll`, { waitUntil: 'domcontentloaded' });
-    for (const title of ['עומק גלילה', 'לחיצות לפי אזור וכפתור']) {
+    for (const title of ['עומק גלילה', 'לחיצות לפי אזור וכפתור', 'שלבי ההכנה']) {
+      if (title === 'שלבי ההכנה') await page.getByRole('button', { name: 'תהליך היצירה', exact: true }).click();
       if (title.startsWith('לחיצות')) await page.getByRole('button', { name: 'לחיצות', exact: true }).click();
       await page.locator('h2').filter({ hasText: title }).first().waitFor({ timeout: 8000 });
       for (const width of [1365, 390, 320]) {

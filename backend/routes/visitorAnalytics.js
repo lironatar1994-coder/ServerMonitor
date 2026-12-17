@@ -728,7 +728,12 @@ router.get('/apps/:id', (req, res) => {
 router.get('/apps/:id/engagement', (req, res) => {
     try {
         const app = assertApp(req.params.id);
-        res.json(getEngagement(app, parseRange(req.query)));
+        const range = parseRange(req.query);
+        const result = getEngagement(app, range);
+        if (app.name === 'BestPresent English' && app.url === 'https://bestpresent.gift/') {
+            result.giftProgress = require('../giftProgress').readProgress(range);
+        }
+        res.json(result);
     } catch (error) {
         respondError(res, error);
     }

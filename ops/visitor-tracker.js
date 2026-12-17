@@ -181,6 +181,7 @@
     }
     addEventListener('scroll', scrolled, { passive: true });
     for (const type of ['pointerdown', 'keydown', 'touchstart']) addEventListener(type, activity, { passive: true });
+    let clickTimer = 0;
     if (clickRules && scrollOnly && location.hostname === 'bestpresent.gift') {
       document.addEventListener('click', event => {
         const target = event.target;
@@ -195,6 +196,9 @@
         const code = `bp:${section}:${action}`;
         if (clicks.size >= 30 && !clicks.has(code)) flush();
         clicks.set(code, Math.min(500, (clicks.get(code) || 0) + 1));
+        // Send navigation clicks before leaving. Bound the delay for in-page steps on mobile.
+        if (control?.matches('a[href]')) flush();
+        else if (!clickTimer) clickTimer = setTimeout(() => { clickTimer = 0; if (clicks.size) flush(); }, 1500);
       }, true);
     }
     if (!scrollOnly) document.addEventListener('click', event => {
