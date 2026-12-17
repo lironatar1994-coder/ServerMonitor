@@ -17,6 +17,16 @@ INSTALLERS = [(load('install-visitor-coverage'), 0), (load('install-growth-cover
 
 
 class Untracked(unittest.TestCase):
+    def test_bestpresent_click_rules(self):
+        visitor = INSTALLERS[0][0]
+        source = Path(__file__).with_name('visitor-tracker.js').read_text()
+        compiled = visitor.bestpresent_tracker(source)
+        self.assertIn('#menu-btn', compiled)
+        self.assertNotIn('#menu-btn', source)
+        self.assertNotIn('const clickRules = null;', compiled)
+        with self.assertRaises(RuntimeError):
+            visitor.bestpresent_tracker('missing marker')
+
     def test_bestpresent_public_routes(self):
         visitor, growth = [module for module, _ in INSTALLERS]
         pattern = re.compile(visitor.public_pages_pattern())

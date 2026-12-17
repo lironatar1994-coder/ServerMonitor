@@ -98,10 +98,13 @@ let browser;
   }
   if (gifts) await check('monitor-bestpresent-scroll', async () => {
     await page.goto(monitor + `/visitors/${gifts.id}?view=scroll`, { waitUntil: 'domcontentloaded' });
-    await page.locator('h2').filter({ hasText: 'עומק גלילה' }).first().waitFor({ timeout: 8000 });
-    for (const width of [1365, 390, 320]) {
-      await page.setViewportSize({ width, height: 900 });
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Scroll report overflow');
+    for (const title of ['עומק גלילה', 'לחיצות לפי אזור וכפתור']) {
+      if (title.startsWith('לחיצות')) await page.getByRole('button', { name: 'לחיצות', exact: true }).click();
+      await page.locator('h2').filter({ hasText: title }).first().waitFor({ timeout: 8000 });
+      for (const width of [1365, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Engagement report overflow');
+      }
     }
   });
   await check('page-drill-down-and-plain-labels', async () => {
@@ -223,6 +226,8 @@ let browser;
       const scrollReceipt = signalPage.waitForResponse(r =>
         r.url().endsWith('/.well-known/vee-visitor-signal') && r.request().method() === 'POST' &&
         r.request().postDataJSON().kind === 'engagement', { timeout: 4000 }).catch(error => error);
+      await signalPage.locator('#menu-btn').press('Enter', { timeout: 2500 });
+      await signalPage.keyboard.press('Escape');
       await signalPage.evaluate(() => {
         window.scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) * 0.65, behavior: 'instant' });
         window.dispatchEvent(new Event('scroll'));
@@ -234,7 +239,10 @@ let browser;
       if (receipt instanceof Error) throw receipt;
       assert.ok(receipt.ok());
       const body = receipt.request().postDataJSON();
-      assert.ok(!body.heatmap && !body.views && !body.zones);
+      assert.ok(!body.heatmap && !body.views);
+      assert.deepEqual(body.zones, [{zone: 'bp:header:menu', taps: 1}]);
+      assert.deepEqual(db.prepare('SELECT zone,taps,automation_hint FROM engagement_zones WHERE app_id=? AND event_id=?').get(site.id, body.event_id),
+        {zone: 'bp:header:menu', taps: 1, automation_hint: 1});
       const stored = db.prepare('SELECT scroll_depth,automation_hint FROM engagement_signals WHERE app_id=? AND event_id=?').get(site.id, body.event_id);
       assert.deepEqual(stored, { scroll_depth: 65, automation_hint: 1 });
     }

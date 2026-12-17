@@ -632,6 +632,7 @@ function getEngagement(app, range) {
     return {
         app: { id: app.id, name: app.name, url: app.url },
         range,
+        ...(scrollReport ? { clicks: require('../bestPresentClicks').clickRows(db, ...params) } : {}),
         engagement_unit: sliced ? 'page_visits' : 'samples',
         pages: pageEngagement,
         dwell_bands: dwellBands,

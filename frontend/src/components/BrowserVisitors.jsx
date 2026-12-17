@@ -53,6 +53,17 @@ function BrowserHistory({ appId, appName, range, visitor, onClose }) {
           {result.visits.map((visit, index) => <li key={`${visit.first_seen}:${index}`}>
             <div className="visitor-visit-list__head"><strong><bdi>{formatDateTime(visit.first_seen)}</bdi></strong><span>{viewsLabel(visit.page_views)}{visit.engagement && <> · {durationLabel(visit.engagement.active_seconds)} פעילות · גלילה עד <bdi>{formatNumber(visit.engagement.max_scroll_depth)}%</bdi></>} · {visit.in_period ? 'בטווח שנבחר' : 'ביקור קודם'}</span></div>
             <p className="status-line">מקור: <bdi>{visit.arrival?.source || 'לא ידוע'}</bdi>{visit.arrival?.campaign && <> · <bdi>{visit.arrival.campaign}</bdi></>}{visit.arrival?.content && <> · <bdi>{visit.arrival.content}</bdi></>} · {({tagged:'קישור מתויג',referrer:'אתר מפנה',unknown:'לא ידוע'})[visit.arrival?.evidence] || 'ללא ראיה שמורה'}</p>
+            {visit.clicks?.length > 0 && (
+              <details className="measurement-details">
+                <summary>לחיצות בביקור · {formatNumber(visit.clicks.reduce((sum, row) => sum + row.clicks, 0))}</summary>
+                <ul className="zone-ranking">
+                  {visit.clicks.map(row => <li key={[row.path, row.section, row.action].join('|')}>
+                    <div><b>{row.action}</b><small><bdi>{pageName(row.path, appName)}</bdi> · {row.section}</small></div>
+                    <strong>{formatNumber(row.clicks)}</strong>
+                  </li>)}
+                </ul>
+              </details>
+            )}
             {visit.last_journey_action && <dl className="visitor-journey">
               {visit.last_journey_stage && <div><dt>שלב אחרון שנמדד</dt><dd>{actionName(visit.last_journey_stage)}</dd></div>}
               <div><dt>פעולה אחרונה במסלול</dt><dd>{actionName(visit.last_journey_action)} · <bdi>{formatDateTime(visit.last_journey_action.occurred_at)}</bdi></dd></div>

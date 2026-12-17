@@ -79,6 +79,10 @@ function browserHistory(app, range, query) {
             AND automation_hint=0 AND occurred_at>=? AND occurred_at<? ORDER BY occurred_at,id LIMIT 80`)
             .all(app.id, app.id, visitor, visit.visit_hash, visit.first_seen, until);
         visit.actions = [...visit.actions, ...product].sort((a,b) => a.occurred_at.localeCompare(b.occurred_at)).slice(0,80);
+        if (app.name === 'BestPresent English') {
+            visit.clicks = require('./bestPresentClicks').clickRows(db, app.id, journeyFrom, until,
+                { visitor, hash: visit.visit_hash });
+        }
         // Active seconds and deepest scroll per page from this visit's engagement slices (where measured).
         const engagement = db.prepare(`SELECT path,SUM(dwell_ms) AS active_ms,MAX(scroll_depth) AS scroll FROM engagement_signals
             WHERE app_id=? AND automation_hint=0 AND occurred_at>=? AND occurred_at<?

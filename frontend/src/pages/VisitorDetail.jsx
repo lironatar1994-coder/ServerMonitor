@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, ChartNoAxesCombined, Link2, ChevronLeft, ChevronRight, ExternalLink, Eye, Activity, Globe, MapPin, MonitorSmartphone, PanelsTopLeft, Search, Users, X } from 'lucide-react';
+import { MousePointerClick, ArrowDownToLine, ChartNoAxesCombined, Link2, ChevronLeft, ChevronRight, ExternalLink, Eye, Activity, Globe, MapPin, MonitorSmartphone, PanelsTopLeft, Search, Users, X } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiFetch, rangeQuery } from '../lib/api';
 import { useRange } from '../lib/useRange';
 import { DataState, Empty, Panel, PageHead, RangePicker, RankedList, Stat, StatRow, Tabs } from '../components/AnalyticsParts';
+import BestPresentClicks from '../components/BestPresentClicks';
 import ProductAnalytics from '../components/ProductAnalytics';
 import AlenuJourney from '../components/AlenuJourney';
 import TrackingStatus from '../components/TrackingStatus';
@@ -182,16 +183,17 @@ const VisitorDetail = ({ diagnostics = false }) => {
           <Stat icon={Activity} label="ביקורים" value={summary.browser_signal_sessions} previous={data?.comparison?.previous?.browser_signal_sessions} hint="ביקורים שנמדדו בדפדפן. אחרי 30 דקות ללא פתיחת עמוד שנמדדה מתחיל ביקור חדש. זהו אומדן לפי המדידה הזמינה." />
           <Stat icon={Eye} label="צפיות" value={summary.browser_signal_page_views} previous={data?.comparison?.previous?.browser_signal_page_views} />
         </StatRow>
-        <div className="workspace-tabs"><Tabs label="תצוגת אתר" tabs={[{ id: 'overview', label: 'סקירה', icon: ChartNoAxesCombined }, { id: 'visitors', label: 'מבקרים', icon: Users }, ...(showScroll ? [{ id: 'scroll', label: 'גלילה', icon: ArrowDownToLine }] : []), { id: 'pages', label: 'עמודים', icon: PanelsTopLeft }, { id: 'sources', label: 'מקורות', icon: Link2 }, { id: 'audience', label: 'קהל', icon: Globe }]} value={view} onChange={value => { const next = new URLSearchParams(query); next.set('view', value); next.delete('page'); next.delete('visitor'); setQuery(next); }} /></div>
+        <div className="workspace-tabs"><Tabs label="תצוגת אתר" tabs={[{ id: 'overview', label: 'סקירה', icon: ChartNoAxesCombined }, { id: 'visitors', label: 'מבקרים', icon: Users }, ...(showScroll ? [{ id: 'scroll', label: 'גלילה', icon: ArrowDownToLine }, { id: 'clicks', label: 'לחיצות', icon: MousePointerClick }] : []), { id: 'pages', label: 'עמודים', icon: PanelsTopLeft }, { id: 'sources', label: 'מקורות', icon: Link2 }, { id: 'audience', label: 'קהל', icon: Globe }]} value={view} onChange={value => { const next = new URLSearchParams(query); next.set('view', value); next.delete('page'); next.delete('visitor'); setQuery(next); }} /></div>
         {view === 'visitors' && data?.range && <BrowserVisitors key={`${id}:${data.range.from}:${data.range.to}`} appId={id} appName={data.app?.name} range={data.range} />}
         {view === 'scroll' && showScroll && (
           <div className="workspace-tabs">
             <Link className="btn" to={`/services/${id}`}>יצירת מתנות ופרסומים ב־7 הימים האחרונים</Link>
           </div>
         )}
-        {view === 'scroll' && showScroll && (
+        {['scroll', 'clicks'].includes(view) && showScroll && (
           engagementError
-            ? <div className="banner banner--error" role="alert">נתוני הגלילה לא נטענו. <button className="btn" onClick={fetchAnalytics}>ניסיון נוסף</button></div>
+            ? <div className="banner banner--error" role="alert">נתוני השימוש לא נטענו. <button className="btn" onClick={fetchAnalytics}>ניסיון נוסף</button></div>
+            : view === 'clicks' ? <BestPresentClicks rows={engagement?.clicks} />
             : <ProductAnalytics engagement={engagement || {}} mode="scroll" appName={data.app.name} />
         )}
         {view === 'overview' && <>

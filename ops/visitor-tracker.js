@@ -126,6 +126,8 @@
   addEventListener('popstate', navigation);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', navigation, { once: true });
   else navigation();
+  // The installer inserts a selector allowlist only in the BestPresent asset.
+  const clickRules = null;
   const scrollOnly = script?.dataset.engagement === 'scroll';
   if (scrollOnly || script?.dataset.engagement === '1') {
     const start = () => engagement();
@@ -179,6 +181,22 @@
     }
     addEventListener('scroll', scrolled, { passive: true });
     for (const type of ['pointerdown', 'keydown', 'touchstart']) addEventListener(type, activity, { passive: true });
+    if (clickRules && scrollOnly && location.hostname === 'bestpresent.gift') {
+      document.addEventListener('click', event => {
+        const target = event.target;
+        if (!event.isTrusted || !target?.closest || target.closest(
+          'input,textarea,select,label,[contenteditable],[role="textbox"],[data-g],[data-age],#mine,.mine-card,.pic-pick,.pic-x'
+        )) return;
+        const section = clickRules.sections.find(([, selector]) => target.closest(selector))?.[0];
+        if (!section) return;
+        const control = target.closest('button,a[href],summary,[role="button"]');
+        const action = control ? clickRules.buttons.find(([, selector]) => control.matches(selector))?.[0] : 'area';
+        if (!action) return;
+        const code = `bp:${section}:${action}`;
+        if (clicks.size >= 30 && !clicks.has(code)) flush();
+        clicks.set(code, Math.min(500, (clicks.get(code) || 0) + 1));
+      }, true);
+    }
     if (!scrollOnly) document.addEventListener('click', event => {
       if (!event.isTrusted || event.target.closest?.('input,textarea,select,[contenteditable]')) return;
       const link = event.target.closest?.('a[href]')?.getAttribute('href') || '';
@@ -200,8 +218,8 @@
         path: location.pathname, scroll_depth: depth, dwell_ms: Math.round(dwell),
         viewport_width: innerWidth, viewport_class: innerWidth < 768 ? 'mobile' : innerWidth < 1100 ? 'tablet' : 'desktop',
         webdriver: navigator.webdriver === true };
+      if (!scrollOnly || clicks.size) body.zones = [...clicks].map(([zone, taps]) => ({ zone, taps }));
       if (!scrollOnly) {
-        body.zones = [...clicks].map(([zone, taps]) => ({ zone, taps }));
         body.views = [...views.values()].slice(0, 24).map(row => ({ ...row, dwell_ms: Math.round(row.dwell_ms) }));
         body.heatmap = [...cells.values()];
       }

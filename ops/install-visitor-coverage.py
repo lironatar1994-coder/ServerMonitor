@@ -16,6 +16,17 @@ def public_pages_pattern():
     return '(?:' + '|'.join(re.escape(page) for page in pages) + ')$'
 
 
+def bestpresent_tracker(source):
+    rules = json.loads(Path(__file__).with_name('bestpresent-clicks.json').read_text())
+    # Publish only selectors and fixed codes. Translations stay on the monitor.
+    selectors = {kind: [[key, row[0]] for key, row in entries.items() if row[0]]
+                 for kind, entries in rules.items()}
+    marker = 'const clickRules = null;'
+    if source.count(marker) != 1:
+        raise RuntimeError('Missing BestPresent click rules placeholder')
+    return source.replace(marker, 'const clickRules = ' + json.dumps(selectors) + ';')
+
+
 def monitor_include(config, snippet):
     if config == BESTPRESENT:
         return '    include /etc/nginx/snippets/monitor-*-bestpresent.gift.conf;'
@@ -98,7 +109,9 @@ def main():
     try:
         asset = Path('/var/lib/server-monitor')
         asset.mkdir(mode=0o755, exist_ok=True)
-        write(asset / 'visitor-tracker.js', (ROOT / 'ops/visitor-tracker.js').read_text(), 0o644)
+        tracker = (ROOT / 'ops/visitor-tracker.js').read_text()
+        write(asset / 'visitor-tracker.js', tracker, 0o644)
+        write(asset / 'bestpresent-visitor.js', bestpresent_tracker(tracker), 0o644)
         maps = ['map "$host:$uri" $monitor_navigation_tag {', '    default "";',
                 f'    ~^((www\\.)?lawebs\\.co\\.il):/({LAWEBS_UNTRACKED})(/|$) "";',
                 '    ~^(www\\.)?dfusreuven\\.co\\.il:/(admin|api|supplier)([/.]|$) "";',
@@ -132,9 +145,10 @@ def main():
         for config in configs:
             snippet = Path('/etc/nginx/snippets') / ('monitor-navigation-' + config)
             rows = [row for row in SITES if row[0] == config]
+            tracker_name = 'bestpresent-visitor.js' if config == BESTPRESENT else 'visitor-tracker.js'
             content = ['sub_filter_once on;', "sub_filter '<head>' '<head>$monitor_navigation_tag';",
                        'location = /.well-known/server-monitor-visitor.js {',
-                       '    alias /var/lib/server-monitor/visitor-tracker.js;',
+                       f'    alias /var/lib/server-monitor/{tracker_name};',
                        '    default_type application/javascript;',
                        '    add_header Cache-Control "no-cache";', '}']
             for _, hosts, prefix, site, native, *extra in rows:

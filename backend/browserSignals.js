@@ -203,6 +203,12 @@ function recordEngagementSignal({ body, ip, userAgent, siteUrl }) {
     }
     const signal = validateEngagementBody(body);
     const app = findSignalApp(siteUrl);
+    if (app?.name === 'BestPresent English') {
+        const { labels } = require('./bestPresentClicks');
+        signal.zones = signal.zones.filter(row => labels(row.zone));
+        signal.views = [];
+        signal.heatmap = [];
+    }
     if (!app) {
         const error = new Error('Browser signal site is not configured');
         error.status = 400;

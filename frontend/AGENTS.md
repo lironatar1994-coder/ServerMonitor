@@ -92,7 +92,7 @@
 - `PushSettings` also edits the device's categories, quiet hours and daily cap, lists recent insights, and offers app installation from the `beforeinstallprompt` event captured in `main.jsx`.
 - `PushSettings` subscribes a device through `public/sw.js` (push and notification clicks only, never fetch caching) and the installable `manifest.webmanifest`; iOS requires adding to the home screen first.
 
-- Keep BestPresent English visible on Websites even before its first visitor. Clients supports a visits goal. The גלילה tab (?view=scroll) shows reach, active time and per-page depth, without heatmaps. Distinguish an unmeasured period from a visit at 0%. The page selector scopes only the maximum-depth distribution. Each page visit falls into exactly one band. Link to the separate seven-day service report.
+- Keep BestPresent English visible on Websites even before its first visitor. Clients supports a visits goal. The לחיצות tab (?view=clicks) uses BestPresentClicks.jsx to filter by page and section, showing control clicks separately from surrounding taps. BrowserVisitors exposes each visit's grouped counts. The גלילה tab (?view=scroll) shows reach, active time and per-page depth, without heatmaps. Distinguish an unmeasured period from a visit at 0%. The page selector scopes only the maximum-depth distribution. Each page visit falls into exactly one band. Link to the separate seven-day service report.
 - AppDetails shows seven-day opt-in journey totals, draft, publication and open counts and a source breakdown for BestPresent English. Keep a missing report distinct from an empty cohort.
 
 ## Work Guidance
