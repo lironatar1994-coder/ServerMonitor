@@ -336,6 +336,14 @@ function backfillArchivedLogs(app) {
     const earliest = db.prepare('SELECT MIN(occurred_at) AS first FROM visitor_events WHERE app_id = ?').get(app.id)?.first;
     const upper = earliest ? Date.parse(earliest) : Date.now();
     const cutoff = Date.now() - BACKFILL_DAYS * 86400000;
+    // A changed exclusion also changes the archive key. No timestamp can be
+    // both newer than the cutoff and older than an already complete window.
+    const finish = (inserted, skipped) => {
+        db.prepare('INSERT OR REPLACE INTO monitor_metadata (key, value) VALUES (?, ?)').run(key,
+            JSON.stringify({ completed: new Date().toISOString(), inserted, skipped }));
+        return inserted;
+    };
+    if (upper <= cutoff) return finish(0, 0);
     const directory = path.dirname(app.log_path);
     const basename = path.basename(app.log_path);
     const files = fs.readdirSync(directory).filter((name) => name.startsWith(basename + '.') && /^\d+(?:\.gz)?$/.test(name.slice(basename.length + 1)))
@@ -368,8 +376,7 @@ function backfillArchivedLogs(app) {
             }
         })();
     }
-    db.prepare('INSERT OR REPLACE INTO monitor_metadata (key, value) VALUES (?, ?)').run(key, JSON.stringify({ completed: new Date().toISOString(), inserted, skipped }));
-    return inserted;
+    return finish(inserted, skipped);
 }
 
 function runVisitorIngestion() {

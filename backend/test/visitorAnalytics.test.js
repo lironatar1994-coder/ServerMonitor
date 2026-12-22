@@ -532,6 +532,19 @@ test('path segment ownership isolates Koral routes, LA webs and its sibling apps
 });
 
 
+test('a complete archive window skips disk reads after an exclusion changes', () => {
+    const { backfillArchivedLogs, BACKFILL_DAYS } = require('../visitorAnalytics');
+    const log = path.join(tempDir, 'not-mounted', 'history.log');
+    const id = db.prepare('INSERT INTO apps (name, log_path) VALUES (?, ?)').run('Full History', log).lastInsertRowid;
+    const oldest = new Date(Date.now() - (BACKFILL_DAYS + 1) * 86400000).toISOString();
+    db.prepare(`INSERT INTO visitor_events (app_id,source_file_id,source_offset,occurred_at,ip)
+        VALUES (?, 'complete', 1, ?, '1.1.1.1')`).run(id, oldest);
+    assert.equal(backfillArchivedLogs({ id, log_path: log, log_exclude: '/life' }), 0);
+    const state = db.prepare('SELECT value FROM monitor_metadata WHERE key LIKE ?').pluck().get(`archive-backfill-v1:${id}:%`);
+    assert.equal(JSON.parse(state).inserted, 0);
+    db.prepare('DELETE FROM apps WHERE id = ?').run(id);
+});
+
 test('restores older rotated and compressed logs once without replaying existing history', () => {
     const { backfillArchivedLogs } = require('../visitorAnalytics');
     const zlib = require('zlib');

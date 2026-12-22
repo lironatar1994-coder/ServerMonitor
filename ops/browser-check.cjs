@@ -75,10 +75,20 @@ let browser;
   const alenu = db.prepare("SELECT id FROM apps WHERE name='Alenu'").get();
   const gifts = db.prepare("SELECT id FROM apps WHERE systemd_unit='bestpresent-en.service'").get();
   const routes = [...(gifts ? [`/services/${gifts.id}`] : []), '/visitors', `/visitors/${app.id}`, ...(alenu ? [`/visitors/${alenu.id}`, `/visitors/${alenu.id}?view=sources`] : []), '/infrastructure', '/services', `/services/${app.id}`, '/settings', '/clients', `/clients/${app.id}`];
-  for (const width of [1365, 390, 320]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const route of routes) await check(`monitor-${width}${route}`, async () => {
-      await page.goto(monitor + route, { waitUntil: 'domcontentloaded' });
+  for (const route of routes) {
+    // Load the route once, then exercise its responsive layout. Any failed
+    // assertion forces a fresh navigation on retry or at the next width.
+    let loaded = false;
+    for (const width of [1365, 390, 320]) await check(`monitor-${width}${route}`, async () => {
+      const resizeOnly = loaded;
+      loaded = false;
+      await page.setViewportSize({ width, height: 900 });
+      if (resizeOnly) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      } else {
+        await page.goto(monitor + route, { waitUntil: 'domcontentloaded' });
+        await page.addStyleTag({ content: '*,*::before,*::after { transition:none!important; animation:none!important; }' });
+      }
       if (gifts && route === `/services/${gifts.id}`) {
         await page.getByText('Facebook', { exact: true }).first().waitFor({ timeout: 8000 });
       }
@@ -93,8 +103,8 @@ let browser;
       }
       assert.equal(await page.locator('.error-state').count(), 0, 'Dashboard reported a loading error');
       if (process.env.BROWSER_CHECK_CAPTURE === '1' && route === `/visitors/${app.id}`) await page.screenshot({ path: path.join(path.dirname(output), `monitor-${width}.png`) });
-      await page.addStyleTag({ content: '*,*::before,*::after { transition:none!important; animation:none!important; }' });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'Horizontal overflow');
+      loaded = true;
     });
   }
   if (gifts) await check('monitor-bestpresent-scroll', async () => {

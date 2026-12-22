@@ -76,13 +76,13 @@ function getSummary(appId, range) {
     const summary = db.prepare(`
         SELECT
             COUNT(*) AS total_requests,
-            SUM(CASE WHEN is_bot = 0 THEN 1 ELSE 0 END) AS candidate_requests,
-            SUM(CASE WHEN is_bot = 0 AND is_page_view = 1 THEN 1 ELSE 0 END) AS page_views,
-            SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END) AS bot_requests,
-            SUM(CASE WHEN bot_classification = 'bot' THEN 1 ELSE 0 END) AS known_bot_requests,
-            SUM(CASE WHEN bot_classification = 'likely_bot' THEN 1 ELSE 0 END) AS likely_bot_requests,
-            COUNT(DISTINCT CASE WHEN is_bot = 0 AND is_page_view = 1 THEN ip END) AS unique_candidates,
-            COUNT(DISTINCT CASE WHEN is_bot = 1 THEN ip END) AS unique_bots
+            COUNT(*) FILTER (WHERE is_bot = 0) AS candidate_requests,
+            COUNT(*) FILTER (WHERE is_bot = 0 AND is_page_view = 1) AS page_views,
+            COUNT(*) FILTER (WHERE is_bot = 1) AS bot_requests,
+            COUNT(*) FILTER (WHERE bot_classification = 'bot') AS known_bot_requests,
+            COUNT(*) FILTER (WHERE bot_classification = 'likely_bot') AS likely_bot_requests,
+            COUNT(DISTINCT ip) FILTER (WHERE is_bot = 0 AND is_page_view = 1) AS unique_candidates,
+            COUNT(DISTINCT ip) FILTER (WHERE is_bot = 1) AS unique_bots
         FROM visitor_events
         WHERE occurred_at >= ? AND occurred_at < ? ${appClause}
     `).get(...params);
@@ -235,10 +235,10 @@ function getRecent(appId, range, limit = 12) {
 function getSiteRanking(range) {
     const sites = db.prepare(`
         SELECT a.id AS app_id, a.name, a.url,
-            COUNT(DISTINCT CASE WHEN e.is_bot = 0 AND e.is_page_view = 1 THEN e.ip END) AS unique_candidates,
-            SUM(CASE WHEN e.is_bot = 0 AND e.is_page_view = 1 THEN 1 ELSE 0 END) AS page_views,
-            SUM(CASE WHEN e.is_bot = 0 THEN 1 ELSE 0 END) AS candidate_requests,
-            SUM(CASE WHEN e.is_bot = 1 THEN 1 ELSE 0 END) AS bot_requests
+            COUNT(DISTINCT e.ip) FILTER (WHERE e.is_bot = 0 AND e.is_page_view = 1) AS unique_candidates,
+            COUNT(*) FILTER (WHERE e.is_bot = 0 AND e.is_page_view = 1) AS page_views,
+            COUNT(*) FILTER (WHERE e.is_bot = 0) AS candidate_requests,
+            COUNT(*) FILTER (WHERE e.is_bot = 1) AS bot_requests
         FROM apps a
         LEFT JOIN visitor_events e ON e.app_id = a.id
             AND e.occurred_at >= ? AND e.occurred_at < ?
