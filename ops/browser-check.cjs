@@ -1,5 +1,6 @@
 /* Bounded production smoke check. All visits identify as automation. */
 const fs = require('node:fs');
+const { withinSignalBudget } = require('./signalBudget.cjs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { createRequire } = require('node:module');
@@ -200,22 +201,22 @@ let browser;
   await page.goto('https://lawebs.co.il/?monitor_internal=0', { waitUntil: 'domcontentloaded', timeout: 8000 });
   await page.close();
   const signalDeadline = Math.min(Date.now() + 55000, result.checked + 160000);
+  const signalStep = (timeout, run) => withinSignalBudget(signalDeadline, timeout, run);
+  result.timings.beforeSignals = Date.now() - result.checked;
   const sites = db.prepare("SELECT id,name,url FROM apps WHERE analytics_enabled=1 AND reporting_enabled=1 AND url IS NOT NULL AND trim(url)<>'' ORDER BY id").all();
   for (const site of sites) await check(`site-browser-signal-${site.name}`, async () => {
     assert.ok(Date.now() < signalDeadline, 'Canonical signal check exceeded its runtime budget');
     const signalPage = await context.newPage();
     await signalPage.route('**/*', route => ['image', 'font', 'media'].includes(route.request().resourceType()) ? route.abort() : route.continue());
     try {
-    const remaining = signalDeadline - Date.now();
-    assert.ok(remaining > 0, 'Canonical signal check exceeded its runtime budget');
-    const receipt = signalPage.waitForResponse(response => {
+    const receipt = signalStep(6000, timeout => signalPage.waitForResponse(response => {
       if (response.request().method() !== 'POST' || !/(?:visit(?:or)?|browser)[-_]signal/.test(response.url())) return false;
       try {
         const body = response.request().postDataJSON();
         return Boolean(body?.event_id && !body.event_type && (!body.kind || body.kind === 'navigation'));
       } catch { return false; }
-    }, { timeout: Math.min(6000, remaining) }).catch(error => error);
-    const response = await signalPage.goto(site.url, { waitUntil: 'domcontentloaded', timeout: Math.min(8000, remaining) });
+    }, { timeout })).catch(error => error);
+    const response = await signalStep(8000, timeout => signalPage.goto(site.url, { waitUntil: 'domcontentloaded', timeout }));
     assert.ok(response.ok(), 'Canonical website did not return a successful response');
     const received = await receipt;
     if (received instanceof Error) throw received;
@@ -224,10 +225,10 @@ let browser;
     assert.equal(db.prepare('SELECT automation_hint FROM browser_signals WHERE app_id=? AND event_id=?').get(site.id, eventId)?.automation_hint, 1,
       'Canonical browser signal missing or counted as visitor activity');
     if (site.id === gifts?.id) {
-      const scrollReceipt = signalPage.waitForResponse(r =>
+      const scrollReceipt = signalStep(4000, timeout => signalPage.waitForResponse(r =>
         r.url().endsWith('/.well-known/vee-visitor-signal') && r.request().method() === 'POST' &&
-        r.request().postDataJSON().kind === 'engagement', { timeout: 4000 }).catch(error => error);
-      await signalPage.locator('#menu-btn').press('Enter', { timeout: 2500 });
+        r.request().postDataJSON().kind === 'engagement', { timeout })).catch(error => error);
+      await signalStep(2500, timeout => signalPage.locator('#menu-btn').press('Enter', { timeout }));
       await signalPage.keyboard.press('Escape');
       await signalPage.evaluate(() => {
         window.scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) * 0.65, behavior: 'instant' });
@@ -249,6 +250,7 @@ let browser;
     }
     } finally { await signalPage.close(); }
   });
+  result.timings.signals = Date.now() - result.checked - result.timings.beforeSignals;
   if (alenu) await check('alenu-journey-signals', async () => {
     const probe = await context.newPage();
     const seen = new Map();
@@ -302,6 +304,7 @@ let browser;
 }).finally(async () => {
   if (browser) await browser.close();
   db.close();
+  result.timings.total = Date.now() - result.checked;
   result.checked = Date.now();
   // `verified` is the last run that actually reached the sites, so a checker fault cannot hide for long.
   const previousVerified = previous.verified ?? (previous.errors?.length ? 0 : previous.checked || 0);

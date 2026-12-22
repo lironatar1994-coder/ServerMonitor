@@ -146,20 +146,32 @@ function getComparison(appId, range, summary) {
 
 function getSeries(appId, range) {
     const hourly = range.duration <= 48 * 60 * 60 * 1000;
-    const bucket = hourly
-        ? "strftime('%Y-%m-%dT%H:00:00Z', occurred_at)"
-        : "strftime('%Y-%m-%d', occurred_at)";
-    const params = appId ? [range.from, range.to, appId] : [range.from, range.to];
-    const eventRows = db.prepare(`
-        SELECT ${bucket} AS bucket,
-            COUNT(DISTINCT CASE WHEN is_bot = 0 AND is_page_view = 1 THEN ip END) AS unique_candidates,
-            SUM(CASE WHEN is_bot = 0 AND is_page_view = 1 THEN 1 ELSE 0 END) AS page_views,
-            SUM(CASE WHEN is_bot = 0 THEN 1 ELSE 0 END) AS candidate_requests,
-            SUM(CASE WHEN is_bot = 1 THEN 1 ELSE 0 END) AS bot_requests
+    // A full window holds over a million requests. Count each UTC interval from
+    // the covering index without formatting and sorting every request by date.
+    const size = (hourly ? 1 : 24) * 3600000;
+    const end = Date.parse(range.to);
+    const scope = appId ? [appId] : [];
+    const params = [range.from, range.to, ...scope];
+    const count = db.prepare(`
+        SELECT COUNT(DISTINCT ip) FILTER (WHERE is_bot = 0 AND is_page_view = 1) AS unique_candidates,
+            COUNT(*) FILTER (WHERE is_bot = 0 AND is_page_view = 1) AS page_views,
+            COUNT(*) FILTER (WHERE is_bot = 0) AS candidate_requests,
+            COUNT(*) FILTER (WHERE is_bot = 1) AS bot_requests
         FROM visitor_events
         WHERE occurred_at >= ? AND occurred_at < ? ${appId ? 'AND app_id = ?' : ''}
-        GROUP BY bucket ORDER BY bucket ASC
-    `).all(...params);
+        HAVING COUNT(*) > 0
+    `);
+    const eventRows = [];
+    for (let start = Date.parse(range.from); start < end;) {
+        const floor = Math.floor(start / size) * size;
+        const next = Math.min(floor + size, end);
+        const row = count.get(new Date(start).toISOString(), new Date(next).toISOString(), ...scope);
+        if (row) {
+            const iso = new Date(floor).toISOString();
+            eventRows.push({ bucket: hourly ? iso.slice(0, 19) + 'Z' : iso.slice(0, 10), ...row });
+        }
+        start = next;
+    }
     const signalBucket = hourly
         ? "strftime('%Y-%m-%dT%H:00:00Z', occurred_at)"
         : "strftime('%Y-%m-%d', occurred_at)";
@@ -871,3 +883,4 @@ router.get('/apps/:id/timeline', (req, res) => {
 
 module.exports = router;
 module.exports.getEngagement = getEngagement;
+module.exports.getSeries = getSeries;

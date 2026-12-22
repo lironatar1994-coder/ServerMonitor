@@ -30,7 +30,7 @@ const {
     recordProductEvent,
     validateProductEventBody
 } = require('../browserSignals');
-const { getEngagement } = require('../routes/visitorAnalytics');
+const { getEngagement, getSeries } = require('../routes/visitorAnalytics');
 
 const humanLine = '1.2.3.4 - - [12/Jul/2026:12:00:00 +0300] "GET /site/ HTTP/1.1" 200 120 "https://google.com" "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"';
 const botLine = '5.6.7.8 - - [12/Jul/2026:12:01:00 +0300] "GET /site/wp-login.php HTTP/1.1" 404 12 "-" "curl/8.1"';
@@ -81,6 +81,49 @@ test('requires an exact recorded host when an app has a host boundary', () => {
         'sosbaderech.co.il|www.sosbaderech.co.il',
         null
     ), false);
+});
+
+test('UTC series clips edge buckets, isolates sites and preserves browser-only buckets', () => {
+    const id = db.prepare("SELECT id FROM apps WHERE name = 'Alenu'").get().id;
+    const other = db.prepare("SELECT id FROM apps WHERE name = 'LA webs'").get().id;
+    const insert = db.prepare(`INSERT INTO visitor_events
+        (app_id,source_file_id,source_offset,occurred_at,ip,is_bot,is_page_view)
+        VALUES (?, 'utc-series', ?, ?, '1.1.1.1', ?, ?)`);
+    const from = '2026-06-30T23:45:00.000Z', to = '2026-07-01T03:10:00.000Z';
+    insert.run(id, 1, '2026-06-30T23:44:59.999Z', 0, 1);
+    insert.run(id, 2, from, 0, 1);
+    insert.run(id, 3, from, 0, 1);
+    insert.run(id, 4, '2026-07-01T00:00:00.000Z', 1, 1);
+    insert.run(id, 5, '2026-07-01T03:09:59.999Z', 0, 0);
+    insert.run(id, 6, to, 0, 1);
+    insert.run(other, 7, from, 0, 1);
+    db.prepare(`INSERT INTO browser_signals (app_id,event_id,occurred_at,ip,visitor_hash,session_hash,path)
+        VALUES (?, 'utc-series', '2026-07-01T01:59:00.000Z', '1.1.1.1', 'v', 's', '/')`).run(id);
+    const range = { from, to, duration: Date.parse(to) - Date.parse(from) };
+    const rows = getSeries(id, range);
+    assert.deepEqual(rows.map(r => [r.bucket, r.unique_candidates, r.page_views, r.candidate_requests, r.bot_requests, r.browser_signal_page_views]), [
+        ['2026-06-30T23:00:00Z', 1, 2, 2, 0, 0], ['2026-07-01T00:00:00Z', 0, 0, 0, 1, 0],
+        ['2026-07-01T01:00:00Z', 0, 0, 0, 0, 1], ['2026-07-01T03:00:00Z', 0, 0, 1, 0, 0]
+    ]);
+    assert.equal(getSeries(null, range)[0].page_views, 3);
+    const daily = getSeries(id, { from, to: '2026-07-04T00:00:00.000Z', duration: 4 * 86400000 });
+    assert.deepEqual(daily.map(r => [r.bucket, r.candidate_requests, r.browser_signal_page_views]),
+        [['2026-06-30', 2, 0], ['2026-07-01', 2, 1]]);
+    db.prepare("DELETE FROM visitor_events WHERE source_file_id='utc-series'").run();
+    db.prepare("DELETE FROM browser_signals WHERE event_id='utc-series'").run();
+});
+
+test('internal tools and co-op have health probes without visitor or client tracking', () => {
+    const find = db.prepare('SELECT * FROM apps WHERE systemd_unit = ?');
+    for (const [unit, endpoint] of [
+        ['alenu-crm', '3180/alenu-crm/api/health'], ['mila-tova-crm', '3185/mila-tova-crm/api/health'],
+        ['easy-upload', '3190/easy-upload/api/health'], ['life', '4186/'], ['kaid-coop', '8794/kaid/api/coop/health']
+    ]) {
+        const [app, duplicate] = find.all(unit + '.service');
+        assert.ok(app && !duplicate, unit);
+        assert.equal(app.health_url, 'http://127.0.0.1:' + endpoint);
+        assert.deepEqual([app.analytics_enabled, app.reporting_enabled, app.log_path, app.url], [0, 0, null, null]);
+    }
 });
 
 test('retires removed production apps and seeds the new lawebs.co.il applications', () => {
@@ -462,7 +505,7 @@ test('path segment ownership isolates Koral routes, LA webs and its sibling apps
     assert.equal(matches('LA webs', 'lawebs.co.il', '/seder'), false);
     assert.equal(matches('LA webs', 'lawebs.co.il', '/Koralevents2'), false);
     assert.equal(matches('LA webs', 'lawebs.co.il', '/'), true);
-    for (const path of ['/alenu/', '/cv/', '/cv-manager/login', '/desk/', '/allsee/', '/videos/', '/rc/', '/PizzaManager/p/oven-demo/', '/pdf-studio/', '/alenu-crm', '/yomuledet/', '/bestpresent', '/bestpresent/', '/bestpresent/noa']) {
+    for (const path of ['/alenu/', '/cv/', '/cv-manager/login', '/desk/', '/allsee/', '/videos/', '/rc/', '/PizzaManager/p/oven-demo/', '/pdf-studio/', '/alenu-crm', '/mila-tova-crm/', '/easy-upload/s/a', '/life', '/kaid/', '/gameprototype/', '/yomuledet/', '/bestpresent', '/bestpresent/', '/bestpresent/noa']) {
         assert.equal(matches('LA webs', 'lawebs.co.il', path), false, path);
     }
     // No measured site owns BestPresent's own domain or a gift's name under it.
@@ -473,6 +516,8 @@ test('path segment ownership isolates Koral routes, LA webs and its sibling apps
     assert.equal(matches('Mila Tova CV', 'lawebs.co.il', '/cv/'), true);
     assert.equal(matches('Mila Tova CV', 'lawebs.co.il', '/cv-manager/'), false);
     assert.equal(matches('Alenu', 'alenu.co.il', '/'), true);
+    assert.equal(matches('Alenu', 'alenu.co.il', '/alenu-crm/form/start'), false);
+    assert.equal(matches('LA webs', 'lawebs.co.il', '/lifestyle'), true);
     // The reserve-duty pages are their own site since 2026-11-11.
     assert.equal(matches('Alenu', 'www.alenu.co.il', '/miluim.html'), false);
     assert.equal(matches('Alenu Miluim', 'www.alenu.co.il', '/miluim.html'), true);

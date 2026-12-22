@@ -11,6 +11,32 @@ const databasePath = require.resolve('../database');
 
 test.after(() => fs.rmSync(temp, { recursive: true, force: true }));
 
+test('operational exclusions keep existing records and cursors across startup', () => {
+    let db = require('../database');
+    const sites = [['LA webs', '/easy-upload'], ['Alenu', '/alenu-crm']];
+    for (const [site, prefix] of sites) {
+        const id = db.prepare('SELECT id FROM apps WHERE name = ?').pluck().get(site);
+        db.prepare("UPDATE apps SET log_exclude = replace(log_exclude, ?, '') WHERE id = ?").run('|' + prefix, id);
+        db.prepare(`INSERT INTO visitor_events (app_id, source_file_id, source_offset, occurred_at, ip, path)
+            VALUES (?, 'operational', 0, '2026-12-01T00:00:00.000Z', '1.1.1.1', ?)`).run(id, prefix);
+        db.prepare(`INSERT INTO visitor_ingestion_state (app_id,log_path,byte_offset) VALUES (?, 'log', 501)`).run(id);
+    }
+    db.close();
+    delete require.cache[databasePath];
+    db = require('../database');
+    for (const [site, prefix] of sites) {
+        const row = db.prepare(`SELECT log_exclude, byte_offset, path FROM apps
+            JOIN visitor_ingestion_state s ON s.app_id=apps.id JOIN visitor_events e ON e.app_id=apps.id
+            WHERE apps.name=? AND e.source_file_id='operational'`).get(site);
+        assert.ok(row.log_exclude.split('|').includes(prefix));
+        assert.equal(row.path, prefix);
+        assert.equal(row.byte_offset, 501);
+    }
+    db.exec("DELETE FROM visitor_ingestion_state WHERE byte_offset=501; DELETE FROM visitor_events WHERE source_file_id='operational'");
+    db.close();
+    delete require.cache[databasePath];
+});
+
 test('narrowed LA webs ownership removes only sibling-app records and keeps its history', () => {
     let db = require('../database');
     const laWebs = db.prepare("SELECT id FROM apps WHERE name = 'LA webs'").get().id;
@@ -128,7 +154,7 @@ test('Alenu Miluim takes its stored pages from Alenu and both keep their own his
     db = require('../database');
     const miluim = db.prepare("SELECT * FROM apps WHERE name = 'Alenu Miluim'").get();
     assert.equal(miluim.log_filter, '/miluim*');
-    assert.equal(db.prepare("SELECT log_exclude FROM apps WHERE id = ?").get(alenu).log_exclude, '/desk|/miluim*');
+    assert.equal(db.prepare("SELECT log_exclude FROM apps WHERE id = ?").get(alenu).log_exclude, '/desk|/miluim*|/alenu-crm');
     const marker = { visitor_events: "source_file_id = 'alenu-log'", browser_signals: "event_id LIKE 'alenu-%'" };
     const paths = (table, id) => db.prepare(`SELECT path FROM ${table} WHERE app_id = ? AND ${marker[table]} ORDER BY path`).all(id).map((row) => row.path);
     assert.deepEqual(paths('visitor_events', alenu), ['/', '/privacy.html', '/start']);

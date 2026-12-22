@@ -337,10 +337,16 @@ db.exec(`
     -- Range summaries and per-site rankings can scan narrow indexes instead of loading every request body.
     CREATE INDEX IF NOT EXISTS idx_visitor_range_stats ON visitor_events
         (occurred_at, is_bot, is_page_view, ip, bot_classification);
-    CREATE INDEX IF NOT EXISTS idx_visitor_app_stats ON visitor_events
-        (app_id, occurred_at DESC, is_bot, is_page_view, ip);
-    CREATE INDEX IF NOT EXISTS idx_visitor_page_time ON visitor_events
-        (occurred_at DESC, ip) WHERE is_bot = 0 AND is_page_view = 1;
+    CREATE INDEX IF NOT EXISTS idx_visitor_app_summary ON visitor_events
+        (app_id, occurred_at DESC, is_bot, is_page_view, ip, bot_classification);
+    DROP INDEX IF EXISTS idx_visitor_app_stats;
+    CREATE INDEX IF NOT EXISTS idx_browser_range_summary ON browser_signals
+        (occurred_at, app_id, automation_hint, visitor_hash, visit_hash);
+    -- Only candidate pages need the dimension fields. Keep raw assets and bot requests out.
+    CREATE INDEX IF NOT EXISTS idx_visitor_page_dimensions ON visitor_events
+        (occurred_at DESC, ip, app_id, city, path, referrer, device_type)
+        WHERE is_bot = 0 AND is_page_view = 1;
+    DROP INDEX IF EXISTS idx_visitor_page_time;
     DROP INDEX IF EXISTS idx_visitor_events_time;
     DROP INDEX IF EXISTS idx_visitor_events_app_time;
     CREATE INDEX IF NOT EXISTS idx_visitor_candidate_ip_time
@@ -411,10 +417,17 @@ const veeExcludedPaths = [
 
 // Other lawebs.co.il applications own these path segments; keep them out of the
 // LA webs portfolio. Each exclusion matches a whole path segment (`/cv` is not `/cv-manager`).
+// Apply these internal route boundaries going forward. Preserve already stored
+// observations and ingestion cursors until the normal retention window expires.
+const operationalPaths = new Map([
+    ['LA webs', ['/mila-tova-crm', '/easy-upload', '/life', '/kaid', '/gameprototype']],
+    ['Alenu', ['/alenu-crm']]
+]);
 const lawebsExcludedPaths = [
     '/seder', '/Koralevents', '/koralevents', '/Koralevents2', '/PinhasRatzon', '/pinhasratzon',
     '/alenu', '/alenu-crm', '/cv', '/cv-manager', '/desk', '/allsee', '/videos', '/rc',
-    '/PizzaManager', '/pdf-studio', '/maavar', '/yomuledet', '/ball-coaster', '/bestpresent'
+    '/PizzaManager', '/pdf-studio', '/maavar', '/yomuledet', '/ball-coaster', '/bestpresent',
+    ...operationalPaths.get('LA webs')
 ].join('|');
 
 const productionApps = [
@@ -423,13 +436,19 @@ const productionApps = [
     { name: 'Pinhas Ratzon · טופס פניות', pm2_name: 'pinhas-ratzon-form', health_url: 'http://127.0.0.1:3108/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Koral Events', url: 'https://lawebs.co.il/Koralevents', systemd_unit: 'koralevents2.service', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/Koralevents|/koralevents', health_url: 'http://127.0.0.1:3111/Koralevents', analytics_enabled: 1, reporting_enabled: 1 },
     { name: 'Koral Events 2', url: 'https://lawebs.co.il/Koralevents2', systemd_unit: 'koralevents.service', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/Koralevents2', health_url: 'http://127.0.0.1:3110/Koralevents2', analytics_enabled: 1, reporting_enabled: 1 },
-    { name: 'Alenu', url: 'https://alenu.co.il/', log_path: sharedNginxLog, log_host: 'alenu.co.il|www.alenu.co.il', log_exclude: '/desk|/miluim*', health_url: 'https://alenu.co.il/', analytics_enabled: 1, reporting_enabled: 1 },
+    { name: 'Alenu', url: 'https://alenu.co.il/', log_path: sharedNginxLog, log_host: 'alenu.co.il|www.alenu.co.il', log_exclude: ['/desk', '/miluim*', ...operationalPaths.get('Alenu')].join('|'), health_url: 'https://alenu.co.il/', analytics_enabled: 1, reporting_enabled: 1 },
     // The reserve-duty pages (/miluim, /miluim-guide, ...) are measured as their own site since 2026-11-11.
     { name: 'Alenu Miluim', url: 'https://alenu.co.il/miluim', log_path: sharedNginxLog, log_host: 'alenu.co.il|www.alenu.co.il', log_filter: '/miluim*', health_url: 'https://alenu.co.il/miluim', analytics_enabled: 1, reporting_enabled: 1 },
     { name: 'Mila Tova CV', url: 'https://lawebs.co.il/cv/', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/cv', health_url: 'https://lawebs.co.il/cv/', analytics_enabled: 1, reporting_enabled: 1 },
     // Storefronts only; kitchen/admin/platform routes stay outside visitor analytics.
     { name: 'Pizza Manager', url: 'https://lawebs.co.il/PizzaManager/', systemd_unit: 'pizza-manager-platform.service', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/PizzaManager/p', health_url: 'http://127.0.0.1:4180/PizzaManager/p/oven-demo/', analytics_enabled: 1, reporting_enabled: 0 },
     { name: 'CV Manager', url: 'https://lawebs.co.il/cv-manager', systemd_unit: 'cv-manager.service', health_url: 'http://127.0.0.1:3139/cv-manager', analytics_enabled: 0, reporting_enabled: 0 },
+    // These runtimes have no visitor log or client reporting. The former Maavar CRM remains retired.
+    { name: 'עלינו · ניהול לקוחות', systemd_unit: 'alenu-crm.service', health_url: 'http://127.0.0.1:3180/alenu-crm/api/health', analytics_enabled: 0, reporting_enabled: 0 },
+    { name: 'מילה טובה · ניהול לקוחות', systemd_unit: 'mila-tova-crm.service', health_url: 'http://127.0.0.1:3185/mila-tova-crm/api/health', analytics_enabled: 0, reporting_enabled: 0 },
+    { name: 'Easy Upload', systemd_unit: 'easy-upload.service', health_url: 'http://127.0.0.1:3190/easy-upload/api/health', analytics_enabled: 0, reporting_enabled: 0 },
+    { name: 'קצב · Life', systemd_unit: 'life.service', health_url: 'http://127.0.0.1:4186/', analytics_enabled: 0, reporting_enabled: 0 },
+    { name: 'KAID · משחק משותף', systemd_unit: 'kaid-coop.service', health_url: 'http://127.0.0.1:8794/kaid/api/coop/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Desk', url: 'https://lawebs.co.il/desk/', systemd_unit: 'desk.service', health_url: 'http://127.0.0.1:3150/desk/', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'AllSee', url: 'https://lawebs.co.il/allsee/', systemd_unit: 'allsee.service', health_url: 'http://127.0.0.1:4310/allsee/', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Video Library', url: 'https://lawebs.co.il/videos/', pm2_name: 'video-library-api', health_url: 'http://127.0.0.1:3192/videos/api/health', analytics_enabled: 0, reporting_enabled: 0 },
@@ -570,8 +589,9 @@ function syncProductionApps() {
 
             const visitorConfigChanged = ['log_path', 'log_filter', 'log_host', 'log_exclude', 'analytics_enabled']
                 .some((field) => (existing[field] ?? null) !== (normalized[field] ?? null));
-            const addedExclusions = onlyAddedExclusions(existing, normalized);
-            if (addedExclusions) {
+            const addedExclusions = onlyAddedExclusions(existing, normalized)
+                ?.filter(prefix => !operationalPaths.get(definition.name)?.includes(prefix));
+            if (addedExclusions?.length) {
                 // Narrowing ownership removes only the newly excluded paths and keeps the rest of the history.
                 const removed = addedExclusions.reduce((total, prefix) => total + deleteExcluded.reduce((sum, statement) => sum
                     + statement.run(existing.id, ...exclusionArgs(prefix)).changes, 0), 0);
@@ -580,7 +600,7 @@ function syncProductionApps() {
                 const forgotten = forgetReferrers.run(existing.id, JSON.stringify(pages)).changes;
                 notices.forEach(({ keys, remove }) => remove.run(JSON.stringify(keys.all().filter((key) => matchesAny(noticePage(key, existing.id), added)))));
                 console.log(`Removed ${removed} records and ${forgotten} referrers now owned by other apps: ${definition.name}`);
-            } else if (visitorConfigChanged) {
+            } else if (visitorConfigChanged && !addedExclusions) {
                 clearEvents.run(existing.id);
                 clearState.run(existing.id);
                 console.log(`Reset visitor ingestion after configuration change: ${definition.name}`);

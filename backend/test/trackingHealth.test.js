@@ -4,6 +4,23 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { trackingHealth } = require('../trackingHealth');
+const { withinSignalBudget } = require('../../ops/signalBudget.cjs');
+
+test('only a checker-limited timeout is a budget failure', async () => {
+    const timeout = Object.assign(new Error('page timed out'), { name: 'TimeoutError' });
+    const deadline = Date.now() + 4000;
+    await assert.rejects(withinSignalBudget(Date.now() - 1, 8000, () => assert.fail('expired step started')), /runtime budget/);
+    await assert.rejects(withinSignalBudget(deadline, 8000, ms => {
+        assert.ok(ms > 0 && ms <= 4000);
+        throw timeout;
+    }), /runtime budget/);
+    await assert.rejects(withinSignalBudget(deadline, 600, ms => {
+        assert.equal(ms, 600);
+        throw timeout;
+    }), /page timed out/);
+    await assert.rejects(withinSignalBudget(deadline, 8000, () => { throw new Error('connection refused'); }), /connection refused/);
+    assert.equal(await withinSignalBudget(deadline, 8000, async () => 200), 200);
+});
 
 test('browser health allows six-hour cadence but exposes failures and stale results', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tracking-health-'));

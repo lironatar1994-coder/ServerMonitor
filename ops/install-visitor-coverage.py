@@ -63,7 +63,7 @@ SITES = [
 ]
 # Native collectors (Seder, PDF Studio) and internal or unmeasured apps under lawebs.co.il
 # must not inherit the LA webs portfolio tag.
-LAWEBS_UNTRACKED = 'seder|PinhasRatzon|pinhasratzon|pdf-studio|PizzaManager(?!/p(?:/|$))|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent'
+LAWEBS_UNTRACKED = 'seder|PinhasRatzon|pinhasratzon|pdf-studio|PizzaManager(?!/p(?:/|$))|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent|mila-tova-crm|easy-upload|life|kaid|gameprototype'
 
 def server_blocks(text):
     # Track braces while ignoring quoted strings/comments in the Nginx syntax.
@@ -115,7 +115,7 @@ def main():
         maps = ['map "$host:$uri" $monitor_navigation_tag {', '    default "";',
                 f'    ~^((www\\.)?lawebs\\.co\\.il):/({LAWEBS_UNTRACKED})(/|$) "";',
                 '    ~^(www\\.)?dfusreuven\\.co\\.il:/(admin|api|supplier)([/.]|$) "";',
-                '    ~^(www\\.)?alenu\\.co\\.il:/desk(/|$) "";']
+                '    ~^(www\\.)?alenu\\.co\\.il:/(desk|alenu-crm)(/|$) "";']
         for config, hosts, prefix, site, native, *extra in SITES:
             opts = extra[0] if extra else {}
             host_pattern = '(?:' + '|'.join(re.escape(host) for host in hosts) + ')'

@@ -29,7 +29,7 @@ SITES = [
     ('sosbaderech.co.il.conf', 'sosbaderech.co.il', '', 'https://sosbaderech.co.il/'),
 ]
 # Private, internal or unmeasured apps under lawebs.co.il: no action tag.
-LAWEBS_UNTRACKED = 'PinhasRatzon|admin|login|dashboard|PizzaManager|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent'
+LAWEBS_UNTRACKED = 'PinhasRatzon|admin|login|dashboard|PizzaManager|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent|mila-tova-crm|easy-upload|life|kaid|gameprototype'
 
 def main():
     key = Path('/root/.visitor-signal-key').read_text().strip()
@@ -51,7 +51,7 @@ def main():
         maps = ['map "$host:$uri" $monitor_growth_tag {', '    default "";',
             '    ~*^(www\\.)?vee-app\\.co\\.il:/(maavar|Manager_Site|serve-monitor|pdf-studio|Miryam_Zelig|api|admin|login|dashboard)(/|$) "";',
             f'    ~*^(www\\.)?lawebs\\.co\\.il:/({LAWEBS_UNTRACKED})(/|$) "";',
-            '    ~*^(www\\.)?alenu\\.co\\.il:/desk(/|$) "";']
+            '    ~*^(www\\.)?alenu\\.co\\.il:/(desk|alenu-crm)(/|$) "";']
         for config, host, prefix, site, *extra in SITES:
             opts = extra[0] if extra else {}
             suffix = re.escape(opts['match']) if opts.get('match') else re.escape(prefix) + '(?:/|$)' if prefix else '/'

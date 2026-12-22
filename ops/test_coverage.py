@@ -46,11 +46,12 @@ class Untracked(unittest.TestCase):
 
     def test_pages_that_promise_no_tracking_get_no_tag(self):
         for page in ('/bestpresent', '/bestpresent/', '/bestpresent/noa', '/bestpresent/g/token', '/bestpresent/create',
-                     '/yomuledet/', '/ball-coaster/', '/desk/', '/alenu-crm/login'):
+                     '/yomuledet/', '/ball-coaster/', '/desk/', '/alenu-crm/login', '/mila-tova-crm/',
+                     '/easy-upload/s/example', '/life/', '/kaid', '/gameprototype/'):
             self.check(page, True)
 
     def test_la_webs_keeps_its_own_tag(self):
-        for page in ('/', '/work/koral/', '/bestpresents', '/best', '/cv/', '/Koralevents'):
+        for page in ('/', '/work/koral/', '/bestpresents', '/best', '/lifestyle', '/kaid-project', '/cv/', '/Koralevents'):
             self.check(page, False)
 
 
