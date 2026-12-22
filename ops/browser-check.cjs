@@ -169,7 +169,17 @@ let browser;
     assert.equal(await page.getByRole('button', { name: 'תפריט', exact: true }).getAttribute('aria-expanded'), 'false');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('#work').scrollIntoViewIfNeeded();
-    await page.waitForResponse(r => r.url().endsWith('/.well-known/vee-visitor-signal') && r.request().postDataJSON()?.kind === 'engagement', { timeout: 22000 });
+    // The collector flushes on page exit as well as on its 15-second tick.
+    // Observe the actual HTTP receipt while this page still owns the listener.
+    const [engagement] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/.well-known/vee-visitor-signal') &&
+        r.request().method() === 'POST' && r.request().postDataJSON()?.kind === 'engagement', { timeout: 8000 }),
+      page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    ]);
+    assert.ok(engagement.ok(), 'Portfolio engagement was rejected');
+    const eventId = engagement.request().postDataJSON().event_id;
+    assert.equal(db.prepare('SELECT automation_hint FROM engagement_signals WHERE app_id=? AND event_id=?')
+      .get(app.id, eventId)?.automation_hint, 1, 'Portfolio engagement must be excluded');
     await page.locator('#project-miryam').getByRole('link', { name: 'לפרויקט', exact: true }).click();
     await page.getByRole('slider').press('ArrowRight');
     assert.equal(await page.getByRole('slider').inputValue(), '51');
