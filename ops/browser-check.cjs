@@ -238,7 +238,12 @@ let browser;
   for (const site of sites) await check(`site-browser-signal-${site.name}`, async () => {
     assert.ok(Date.now() < signalDeadline, 'Canonical signal check exceeded its runtime budget');
     const signalPage = await context.newPage();
-    await signalPage.route('**/*', route => ['image', 'font', 'media'].includes(route.request().resourceType()) ? route.abort() : route.continue());
+    // Only the BestPresent scroll test depends on layout. Other pages need
+    // their real scripts and signed navigation receipt, not a full render.
+    const checkLayout = site.id === gifts?.id;
+    const skip = new Set(['image', 'font', 'media']);
+    if (!checkLayout) skip.add('stylesheet');
+    await signalPage.route('**/*', route => skip.has(route.request().resourceType()) ? route.abort() : route.continue());
     try {
     const receipt = signalStep(6000, timeout => signalPage.waitForResponse(response => {
       if (response.request().method() !== 'POST' || !/(?:visit(?:or)?|browser)[-_]signal/.test(response.url())) return false;
@@ -247,7 +252,7 @@ let browser;
         return Boolean(body?.event_id && !body.event_type && (!body.kind || body.kind === 'navigation'));
       } catch { return false; }
     }, { timeout })).catch(error => error);
-    const response = await signalStep(8000, timeout => signalPage.goto(site.url, { waitUntil: 'domcontentloaded', timeout }));
+    const response = await signalStep(8000, timeout => signalPage.goto(site.url, { waitUntil: checkLayout ? 'domcontentloaded' : 'commit', timeout }));
     assert.ok(response.ok(), 'Canonical website did not return a successful response');
     const received = await receipt;
     if (received instanceof Error) throw received;
@@ -255,7 +260,7 @@ let browser;
     const eventId = received.request().postDataJSON().event_id;
     assert.equal(db.prepare('SELECT automation_hint FROM browser_signals WHERE app_id=? AND event_id=?').get(site.id, eventId)?.automation_hint, 1,
       'Canonical browser signal missing or counted as visitor activity');
-    if (site.id === gifts?.id) {
+    if (checkLayout) {
       const scrollReceipt = signalStep(4000, timeout => signalPage.waitForResponse(r =>
         r.url().endsWith('/.well-known/vee-visitor-signal') && r.request().method() === 'POST' &&
         r.request().postDataJSON().kind === 'engagement', { timeout })).catch(error => error);
