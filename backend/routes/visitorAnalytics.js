@@ -837,8 +837,34 @@ router.get('/apps/:id/sources', (req, res) => {
     } catch (error) { respondError(res, error); }
 });
 
-// Tracked short links: anyone can read; editors and owners create and remove.
 const canEdit = (req) => !req.user.service && ['owner', 'editor'].includes(req.user.role);
+
+// SHAY's play log: players, tries and waves. Naming a player needs editing rights.
+const gameApp = (id) => {
+    const app = assertApp(id);
+    if (app.name !== require('../gameLog').GAME) throw Object.assign(new Error('Not a game'), { status: 404 });
+    return app;
+};
+router.get('/apps/:id/game', (req, res) => {
+    try { res.json(require('../gameLog').gameReport(gameApp(req.params.id), parseRange(req.query), req.query)); }
+    catch (error) { respondError(res, error); }
+});
+router.get('/apps/:id/game/runs', (req, res) => {
+    try { res.json(require('../gameLog').gameRuns(gameApp(req.params.id), parseRange(req.query), req.query)); }
+    catch (error) { respondError(res, error); }
+});
+router.get('/apps/:id/game/players/:player', (req, res) => {
+    try { res.json(require('../gameLog').gamePlayer(gameApp(req.params.id), req.params.player, req.query)); }
+    catch (error) { respondError(res, error); }
+});
+router.patch('/apps/:id/game/players/:player', (req, res) => {
+    try {
+        if (!canEdit(req)) return res.status(403).json({ error: 'נדרשת הרשאת עריכה.' });
+        res.json(require('../gameLog').updatePlayer(gameApp(req.params.id), req.params.player, req.body));
+    } catch (error) { respondError(res, error); }
+});
+
+// Tracked short links: anyone can read; editors and owners create and remove.
 router.get('/links', (req, res) => {
     try {
         const sources = require('../sources');

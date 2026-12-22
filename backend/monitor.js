@@ -34,6 +34,7 @@ function purgeExpiredMonitorData() {
     db.prepare('DELETE FROM insight_notifications WHERE created_at < ?').run(new Date(now - 90 * 86400000).toISOString());
     db.prepare('DELETE FROM push_deliveries WHERE sent_at < ?').run(new Date(now - 30 * 86400000).toISOString());
     db.prepare('DELETE FROM js_errors WHERE day < ?').run(new Date(now - 30 * 86400000).toISOString().slice(0, 10));
+    require('./gameLog').purgeGameLog(now);
     lastDataPurgeAt = now;
 }
 

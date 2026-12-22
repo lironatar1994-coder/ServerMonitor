@@ -15,7 +15,8 @@ const SIGNAL_RECORDERS = {
     product: recordProductEvent,
     vitals: recordWebVitals,
     interaction: recordInteraction,
-    error: require('../jsErrors').recordJsError
+    error: require('../jsErrors').recordJsError,
+    game: require('../gameLog').recordGameSignal
 };
 
 const router = express.Router();

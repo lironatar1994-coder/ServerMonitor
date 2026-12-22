@@ -59,11 +59,13 @@ SITES = [
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/cv', 'https://lawebs.co.il/cv/', False),
     # Customer storefronts only; kitchen, admin and platform routes stay untagged.
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/PizzaManager/p', 'https://lawebs.co.il/PizzaManager/', False),
+    # The game: its page views here, its play log (public/js/playlog.js) through the same endpoint.
+    ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/kaid', 'https://lawebs.co.il/kaid/', False),
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '', 'https://lawebs.co.il/', False),
 ]
 # Native collectors (Seder, PDF Studio) and internal or unmeasured apps under lawebs.co.il
 # must not inherit the LA webs portfolio tag.
-LAWEBS_UNTRACKED = 'seder|PinhasRatzon|pinhasratzon|pdf-studio|PizzaManager(?!/p(?:/|$))|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent|mila-tova-crm|easy-upload|life|kaid|gameprototype'
+LAWEBS_UNTRACKED = 'seder|PinhasRatzon|pinhasratzon|pdf-studio|PizzaManager(?!/p(?:/|$))|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent|mila-tova-crm|easy-upload|life|gameprototype'
 
 def server_blocks(text):
     # Track braces while ignoring quoted strings/comments in the Nginx syntax.

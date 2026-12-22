@@ -414,6 +414,7 @@ function startVisitorIngestion() {
 
 module.exports = {
     locationAvailable: () => Boolean(geoReader),
+    getLocation: enrichLocation,
     backfillArchivedLogs,
     BACKFILL_BYTES,
     BACKFILL_DAYS,

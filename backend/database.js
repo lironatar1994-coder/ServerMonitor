@@ -456,7 +456,8 @@ const productionApps = [
     { name: 'מילה טובה · ניהול לקוחות', systemd_unit: 'mila-tova-crm.service', health_url: 'http://127.0.0.1:3185/mila-tova-crm/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Easy Upload', systemd_unit: 'easy-upload.service', health_url: 'http://127.0.0.1:3190/easy-upload/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'קצב · Life', systemd_unit: 'life.service', health_url: 'http://127.0.0.1:4186/', analytics_enabled: 0, reporting_enabled: 0 },
-    { name: 'KAID · משחק משותף', systemd_unit: 'kaid-coop.service', health_url: 'http://127.0.0.1:8794/kaid/api/coop/health', analytics_enabled: 0, reporting_enabled: 0 },
+    // The game (KAID until 2026-12-23): static files at /kaid/, its co-op relay, and the play log (gameLog.js).
+    { name: 'SHAY', url: 'https://lawebs.co.il/kaid/', systemd_unit: 'kaid-coop.service', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/kaid', health_url: 'http://127.0.0.1:8794/kaid/api/coop/health', analytics_enabled: 1, reporting_enabled: 0 },
     { name: 'Desk', url: 'https://lawebs.co.il/desk/', systemd_unit: 'desk.service', health_url: 'http://127.0.0.1:3150/desk/', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'AllSee', url: 'https://lawebs.co.il/allsee/', systemd_unit: 'allsee.service', health_url: 'http://127.0.0.1:4310/allsee/', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Video Library', url: 'https://lawebs.co.il/videos/', pm2_name: 'video-library-api', health_url: 'http://127.0.0.1:3192/videos/api/health', analytics_enabled: 0, reporting_enabled: 0 },
@@ -497,7 +498,7 @@ const productionApps = [
 const renamedProductionApps = {
     'Maavar': 'Alenu CRM', 'Maavar Worker': 'Alenu CRM · עיבוד מסמכים', 'Alenu CRM Worker': 'Alenu CRM · עיבוד מסמכים', 'Vee Main App': 'Vee Landing',
     'Cleanup Summary': 'תחזוקה לילית', 'SSH Security': 'אבטחת SSH', 'PostgreSQL': 'מסד נתונים PostgreSQL',
-    'Pinhas Ratzon Form': 'Pinhas Ratzon · טופס פניות', 'On Your Way API': 'On Your Way · שרת'
+    'Pinhas Ratzon Form': 'Pinhas Ratzon · טופס פניות', 'On Your Way API': 'On Your Way · שרת', 'KAID · משחק משותף': 'SHAY'
 };
 // Libi Diamonds (live and preview), the Dfus preview, the Vee application and its
 // WhatsApp worker were removed from production on 2026-10-20 (archives in /root/retired-20261020).
@@ -513,8 +514,18 @@ const retiredProductionApps = ['Pixel Dungeon', 'PDF Generator', 'ToDoFast (inac
 const movedProductionSites = [{ name: 'Alenu', fromFilter: '/alenu' }];
 
 // A section that becomes its own site takes its stored history with it (same rows, new app ID)
-// before the parent's narrowed ownership would delete those paths. `prefix` matches like a `*` filter.
-const splitProductionSites = [{ from: 'Alenu', to: 'Alenu Miluim', prefix: '/miluim' }];
+// before the parent's narrowed ownership would delete those paths. `prefix` matches like an exclusion:
+// `/a*` is every path starting with `/a`, `/a` is that path segment. A child that was only an
+// operational service until now becomes measured in the same step. `pagesOnly` leaves the parent the raw
+// requests (a game loads hundreds of files a visit): rewriting them all would hold up the start by a minute.
+const splitProductionSites = [
+    { from: 'Alenu', to: 'Alenu Miluim', prefix: '/miluim*' },
+    { from: 'LA webs', to: 'SHAY', prefix: '/kaid', pagesOnly: true }
+];
+// `/a` covers `/a` and `/a/...`; `/a*` covers every path starting with `/a`.
+const prefixArgs = (prefix) => prefix.endsWith('*')
+    ? [prefix.slice(0, -1), prefix.length - 1, prefix.slice(0, -1)]
+    : [prefix, prefix.length + 1, prefix + '/'];
 
 function renameProductionApps() {
     const rename = db.prepare('UPDATE apps SET name = ? WHERE name = ? AND NOT EXISTS (SELECT 1 FROM apps WHERE name = ?)');
@@ -570,10 +581,6 @@ function syncProductionApps() {
     const pathTables = ['visitor_events', 'browser_signals', 'growth_events', 'engagement_signals', 'engagement_zones', 'engagement_zone_views', 'engagement_heatmap_cells', 'product_events', 'web_vitals', 'js_errors'];
     const existingTables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((row) => row.name));
     const deleteExcluded = pathTables.filter((table) => existingTables.has(table)).map((table) => db.prepare(`DELETE FROM ${table} WHERE app_id = ? AND (path = ? OR substr(path, 1, ?) = ?)`));
-    // `/a` removes `/a` and `/a/...`; `/a*` removes every path starting with `/a`.
-    const exclusionArgs = (prefix) => prefix.endsWith('*')
-        ? [prefix.slice(0, -1), prefix.length - 1, prefix.slice(0, -1)]
-        : [prefix, prefix.length + 1, prefix + '/'];
     // What those pages asked for, their trackers above all, is stored under its own path with the page as referrer.
     const referrers = db.prepare('SELECT DISTINCT referrer FROM visitor_events WHERE app_id = ? AND referrer IS NOT NULL').pluck();
     const forgetReferrers = db.prepare('UPDATE visitor_events SET referrer = NULL WHERE app_id = ? AND referrer IN (SELECT value FROM json_each(?))');
@@ -602,7 +609,7 @@ function syncProductionApps() {
             if (addedExclusions?.length) {
                 // Narrowing ownership removes only the newly excluded paths and keeps the rest of the history.
                 const removed = addedExclusions.reduce((total, prefix) => total + deleteExcluded.reduce((sum, statement) => sum
-                    + statement.run(existing.id, ...exclusionArgs(prefix)).changes, 0), 0);
+                    + statement.run(existing.id, ...prefixArgs(prefix)).changes, 0), 0);
                 const added = addedExclusions.join('|');
                 const pages = referrers.all(existing.id).filter((referrer) => isPageOf(referrer, normalized.log_host, added));
                 const forgotten = forgetReferrers.run(existing.id, JSON.stringify(pages)).changes;
@@ -650,17 +657,22 @@ function splitOffProductionSites() {
             return columns.includes('app_id') && columns.includes('path');
         });
     db.transaction(() => {
-        splitProductionSites.forEach(({ from, to, prefix }) => {
+        splitProductionSites.forEach(({ from, to, prefix, pagesOnly }) => {
             const parent = db.prepare('SELECT id FROM apps WHERE name = ?').get(from);
             const definition = productionApps.find((app) => app.name === to);
-            if (!parent || !definition || db.prepare('SELECT 1 FROM apps WHERE name = ?').get(to)) return;
-            const child = db.prepare(`INSERT INTO apps (name, url, log_path, log_filter, log_host, health_url, analytics_enabled, reporting_enabled)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(to, definition.url, definition.log_path, definition.log_filter, definition.log_host,
-                definition.health_url, definition.analytics_enabled ?? 1, definition.reporting_enabled ?? 1).lastInsertRowid;
+            const existing = db.prepare('SELECT id, analytics_enabled FROM apps WHERE name = ?').get(to);
+            if (!parent || !definition || existing?.analytics_enabled) return;
+            const ownership = [definition.url, definition.log_path, definition.log_filter, definition.log_host,
+                definition.health_url, definition.analytics_enabled ?? 1, definition.reporting_enabled ?? 1];
+            if (existing) db.prepare(`UPDATE apps SET url = ?, log_path = ?, log_filter = ?, log_host = ?, health_url = ?, analytics_enabled = ?, reporting_enabled = ? WHERE id = ?`)
+                .run(...ownership, existing.id);
+            const child = existing?.id ?? db.prepare(`INSERT INTO apps (url, log_path, log_filter, log_host, health_url, analytics_enabled, reporting_enabled, name)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(...ownership, to).lastInsertRowid;
             let moved = 0;
             tables.forEach((table) => {
-                moved += db.prepare(`UPDATE OR IGNORE ${table} SET app_id = ? WHERE app_id = ? AND substr(path, 1, ?) = ?`)
-                    .run(child, parent.id, prefix.length, prefix).changes;
+                const pages = pagesOnly && table === 'visitor_events' ? 'AND is_bot = 0 AND is_page_view = 1' : '';
+                moved += db.prepare(`UPDATE OR IGNORE ${table} SET app_id = ? WHERE app_id = ? ${pages} AND (path = ? OR substr(path, 1, ?) = ?)`)
+                    .run(child, parent.id, ...prefixArgs(prefix)).changes;
             });
             console.log(`Split ${to} from ${from}, moved ${moved} stored records`);
         });
@@ -678,5 +690,6 @@ require('./externalChecks').initializeExternalChecks(db);
 require('./capacity').initializeCapacity(db);
 require('./jsErrors').initializeJsErrors(db);
 require('./internalNetworks').initializeInternalNetworks(db);
+require('./gameSchema').initializeGameLog(db);
 
 module.exports = db;

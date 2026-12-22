@@ -47,8 +47,14 @@ class Untracked(unittest.TestCase):
     def test_pages_that_promise_no_tracking_get_no_tag(self):
         for page in ('/bestpresent', '/bestpresent/', '/bestpresent/noa', '/bestpresent/g/token', '/bestpresent/create',
                      '/yomuledet/', '/ball-coaster/', '/desk/', '/alenu-crm/login', '/mila-tova-crm/',
-                     '/easy-upload/s/example', '/life/', '/kaid', '/gameprototype/'):
+                     '/easy-upload/s/example', '/life/', '/gameprototype/'):
             self.check(page, True)
+
+    def test_the_game_is_measured_as_its_own_site(self):
+        self.check('/kaid/', False)
+        for module, _ in INSTALLERS:
+            prefixes = [row[2] for row in module.SITES if row[0] == 'lawebs.co.il.conf']
+            self.assertLess(prefixes.index('/kaid'), prefixes.index(''), module.__name__)
 
     def test_la_webs_keeps_its_own_tag(self):
         for page in ('/', '/work/koral/', '/bestpresents', '/best', '/lifestyle', '/kaid-project', '/cv/', '/Koralevents'):

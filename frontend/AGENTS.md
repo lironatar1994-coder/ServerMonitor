@@ -23,6 +23,7 @@
 - `lib/calendarRange.js` validates custom calendar periods before loading, using complete Israel days and DST boundaries; missing, reversed, future and over-90-day selections get an inline error. Reopening the picker uses the active dates; Escape restores its trigger.
 - `lib/useVisiblePolling.js` pauses overview, services and availability reads in hidden tabs, prevents overlapping scheduled reads, and refreshes on return. Service refresh preserves filters and makes pending work explicit.
 - `src/pages/` owns route-level screens.
+- `GameLog.jsx` (labels in `lib/gameLabels.js`, styles in `game-log.css`) is SHAY's default tab: totals, players, waves reached, the game log with each wave, and breakdowns. `player=<id>` in the address opens one player's whole history. Keep the game's own English names for maps, heroes and robots, isolated with `bdi`.
 - `DailyBrief.jsx` keeps yesterday's measured visits, contact clicks, action links and seven-day slow-page coverage in one disclosure. Links use the exact evidence window. `SiteInsights.jsx` shows per-metric sample counts, last measurement, screen filters and per-page loading times. Keep unavailable results distinct from empty ones. Previous-period charts request the browser projection.
 - `DeploymentHistory.jsx` in Availability shows active jobs, known revisions, GitHub changes when available, nearby outages and response times. Keep restarts separate. The panel is read-only and distinguishes unavailable queue data from an empty queue.
 - `src/components/` owns reusable dashboard widgets and app templates.

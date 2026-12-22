@@ -113,11 +113,11 @@ test('UTC series clips edge buckets, isolates sites and preserves browser-only b
     db.prepare("DELETE FROM browser_signals WHERE event_id='utc-series'").run();
 });
 
-test('internal tools and co-op have health probes without visitor or client tracking', () => {
+test('internal tools have health probes without visitor or client tracking', () => {
     const find = db.prepare('SELECT * FROM apps WHERE systemd_unit = ?');
     for (const [unit, endpoint] of [
         ['alenu-crm', '3180/alenu-crm/api/health'], ['mila-tova-crm', '3185/mila-tova-crm/api/health'],
-        ['easy-upload', '3190/easy-upload/api/health'], ['life', '4186/'], ['kaid-coop', '8794/kaid/api/coop/health']
+        ['easy-upload', '3190/easy-upload/api/health'], ['life', '4186/']
     ]) {
         const [app, duplicate] = find.all(unit + '.service');
         assert.ok(app && !duplicate, unit);
@@ -513,6 +513,8 @@ test('path segment ownership isolates Koral routes, LA webs and its sibling apps
         for (const host of ['bestpresent.co.il', 'noa.bestpresent.co.il']) assert.equal(matches(name, host, '/'), false, `${name} ${host}`);
     }
     assert.equal(matches('LA webs', 'lawebs.co.il', '/work/koral/'), true);
+    assert.equal(matches('SHAY', 'lawebs.co.il', '/kaid/'), true);
+    assert.equal(matches('SHAY', 'lawebs.co.il', '/kaid-project'), false);
     assert.equal(matches('Mila Tova CV', 'lawebs.co.il', '/cv/'), true);
     assert.equal(matches('Mila Tova CV', 'lawebs.co.il', '/cv-manager/'), false);
     assert.equal(matches('Alenu', 'alenu.co.il', '/'), true);

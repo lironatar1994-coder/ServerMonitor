@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MousePointerClick, ArrowDownToLine, ChartNoAxesCombined, Link2, ChevronLeft, ChevronRight, ExternalLink, Eye, Activity, Globe, MapPin, MonitorSmartphone, PanelsTopLeft, Search, Users, X } from 'lucide-react';
+import { Gamepad2, MousePointerClick, ArrowDownToLine, ChartNoAxesCombined, Link2, ChevronLeft, ChevronRight, ExternalLink, Eye, Activity, Globe, MapPin, MonitorSmartphone, PanelsTopLeft, Search, Users, X } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { apiFetch, rangeQuery } from '../lib/api';
 import { useRange } from '../lib/useRange';
@@ -8,6 +8,7 @@ import GiftProgress from '../components/GiftProgress';
 import BestPresentClicks from '../components/BestPresentClicks';
 import ProductAnalytics from '../components/ProductAnalytics';
 import AlenuJourney from '../components/AlenuJourney';
+import GameLog from '../components/GameLog';
 import TrackingStatus from '../components/TrackingStatus';
 import PageInsights from '../components/PageInsights';
 import TrafficChart from '../components/TrafficChart';
@@ -55,7 +56,8 @@ const VisitorDetail = ({ diagnostics = false }) => {
   const [selectedIp, setSelectedIp] = useState(null);
   const [query, setQuery] = useSearchParams();
   const selectedPath = query.get('page');
-  const view = selectedPath ? 'pages' : query.get('visitor') ? 'visitors' : query.get('view') || 'overview';
+  const isGame = data?.app?.name === 'SHAY';
+  const view = selectedPath ? 'pages' : query.get('visitor') ? 'visitors' : query.get('view') || (isGame ? 'game' : 'overview');
   const origin = useRef(null);
   const originPath = useRef(selectedPath);
   const wasOpen = useRef(false);
@@ -179,12 +181,13 @@ const VisitorDetail = ({ diagnostics = false }) => {
         {!diagnostics && <>
         <TrackingStatus health={data?.tracking_health} site={data?.app?.name} />
         {data?.app?.status && data.app.status !== 'online' && <div className="attention-list"><Link to={`/services/${id}`}>{data.app.status === 'unknown' ? 'זמינות האתר טרם נבדקה' : 'האתר לא זמין בבדיקה האחרונה'} <ChevronLeft aria-hidden="true" /></Link></div>}
-        <StatRow>
+        {view !== 'game' && <StatRow>
           <Stat icon={Users} label="מבקרים משוערים" value={summary.browser_signal_visitors} previous={data?.comparison?.previous?.browser_signal_visitors} tone="forest" />
           <Stat icon={Activity} label="ביקורים" value={summary.browser_signal_sessions} previous={data?.comparison?.previous?.browser_signal_sessions} hint="ביקורים שנמדדו בדפדפן. אחרי 30 דקות ללא פתיחת עמוד שנמדדה מתחיל ביקור חדש. זהו אומדן לפי המדידה הזמינה." />
           <Stat icon={Eye} label="צפיות" value={summary.browser_signal_page_views} previous={data?.comparison?.previous?.browser_signal_page_views} />
-        </StatRow>
-        <div className="workspace-tabs"><Tabs label="תצוגת אתר" tabs={[{ id: 'overview', label: 'סקירה', icon: ChartNoAxesCombined }, { id: 'visitors', label: 'מבקרים', icon: Users }, ...(showScroll ? [{ id: 'scroll', label: 'גלילה', icon: ArrowDownToLine }, { id: 'clicks', label: 'לחיצות', icon: MousePointerClick }, { id: 'progress', label: 'תהליך היצירה', icon: Activity }] : []), { id: 'pages', label: 'עמודים', icon: PanelsTopLeft }, { id: 'sources', label: 'מקורות', icon: Link2 }, { id: 'audience', label: 'קהל', icon: Globe }]} value={view} onChange={value => { const next = new URLSearchParams(query); next.set('view', value); next.delete('page'); next.delete('visitor'); setQuery(next); }} /></div>
+        </StatRow>}
+        <div className="workspace-tabs"><Tabs label="תצוגת אתר" tabs={[...(isGame ? [{ id: 'game', label: 'משחקים', icon: Gamepad2 }] : []), { id: 'overview', label: 'סקירה', icon: ChartNoAxesCombined }, { id: 'visitors', label: 'מבקרים', icon: Users }, ...(showScroll ? [{ id: 'scroll', label: 'גלילה', icon: ArrowDownToLine }, { id: 'clicks', label: 'לחיצות', icon: MousePointerClick }, { id: 'progress', label: 'תהליך היצירה', icon: Activity }] : []), { id: 'pages', label: 'עמודים', icon: PanelsTopLeft }, { id: 'sources', label: 'מקורות', icon: Link2 }, { id: 'audience', label: 'קהל', icon: Globe }]} value={view} onChange={value => { const next = new URLSearchParams(query); next.set('view', value); next.delete('page'); next.delete('visitor'); next.delete('player'); setQuery(next); }} /></div>
+        {view === 'game' && isGame && data?.range && <GameLog appId={id} range={data.range} />}
         {view === 'visitors' && data?.range && <BrowserVisitors key={`${id}:${data.range.from}:${data.range.to}`} appId={id} appName={data.app?.name} range={data.range} />}
         {view === 'scroll' && showScroll && (
           <div className="workspace-tabs">

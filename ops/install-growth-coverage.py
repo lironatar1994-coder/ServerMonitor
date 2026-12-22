@@ -20,6 +20,7 @@ SITES = [
     ('alenu.co.il.conf', 'alenu.co.il', '', 'https://alenu.co.il/miluim', {'scope': 'miluim', 'match': '/miluim'}),
     ('alenu.co.il.conf', 'alenu.co.il', '', 'https://alenu.co.il/'),
     ('lawebs.co.il.conf', 'lawebs.co.il', '/cv', 'https://lawebs.co.il/cv/'),
+    ('lawebs.co.il.conf', 'lawebs.co.il', '/kaid', 'https://lawebs.co.il/kaid/'),
     ('lawebs.co.il.conf', 'lawebs.co.il', '', 'https://lawebs.co.il/'),
     ('vee-app.co.il.conf', 'vee-app.co.il', '/OnYourWay', 'https://vee-app.co.il/OnYourWay'),
     ('vee-app.co.il.conf', 'vee-app.co.il', '', 'https://vee-app.co.il/'),
@@ -29,7 +30,7 @@ SITES = [
     ('sosbaderech.co.il.conf', 'sosbaderech.co.il', '', 'https://sosbaderech.co.il/'),
 ]
 # Private, internal or unmeasured apps under lawebs.co.il: no action tag.
-LAWEBS_UNTRACKED = 'PinhasRatzon|admin|login|dashboard|PizzaManager|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent|mila-tova-crm|easy-upload|life|kaid|gameprototype'
+LAWEBS_UNTRACKED = 'PinhasRatzon|admin|login|dashboard|PizzaManager|cv-manager|alenu|alenu-crm|maavar|desk|allsee|videos|rc|yomuledet|ball-coaster|bestpresent|mila-tova-crm|easy-upload|life|gameprototype'
 
 def main():
     key = Path('/root/.visitor-signal-key').read_text().strip()
