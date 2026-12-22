@@ -41,15 +41,17 @@ let browser;
   const user = db.prepare('SELECT id,username FROM users WHERE disabled=0 ORDER BY id LIMIT 1').get();
   const token = createSessionToken(user, '5m');
   const monitor = 'https://monitor.vee-app.co.il/serve-monitor';
-  for (const days of [1, 30, 90]) await check(`monitor-api-${days}d`, async () => {
-    const end = new Date(), start = Date.now();
-    const query = new URLSearchParams({ from: new Date(end - days * 86400000).toISOString(), to: end.toISOString() });
-    const response = await fetch(`${monitor}/api/visitor-analytics/overview?${query}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
-    assert.equal(response.status, 200); const data = await response.json();
-    assert.ok(Array.isArray(data.sites) && data.sites.some(s => s.app_id === app.id));
-    result.timings[`${days}d`] = Date.now() - start;
-    assert.ok(result.timings[`${days}d`] < 10000, 'Overview exceeded 10 seconds');
-  });
+  const checkOverview = async () => {
+    for (const days of [1, 30, 90]) await check(`monitor-api-${days}d`, async () => {
+      const end = new Date(), start = Date.now();
+      const query = new URLSearchParams({ from: new Date(end - days * 86400000).toISOString(), to: end.toISOString() });
+      const response = await fetch(`${monitor}/api/visitor-analytics/overview?${query}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20000) });
+      assert.equal(response.status, 200); const data = await response.json();
+      assert.ok(Array.isArray(data.sites) && data.sites.some(s => s.app_id === app.id));
+      result.timings[`${days}d`] = Date.now() - start;
+      assert.ok(result.timings[`${days}d`] < 10000, 'Overview exceeded 10 seconds');
+    });
+  };
   browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage', '--renderer-process-limit=2'] });
   const context = await browser.newContext({ userAgent: 'Mozilla/5.0 ServerMonitor-Audit-Bot/1.0', viewport: { width: 1365, height: 900 } });
   const page = await context.newPage(); page.setDefaultTimeout(25000);
@@ -199,17 +201,22 @@ let browser;
       assert.equal(db.prepare(`SELECT automation_hint FROM ${table} WHERE app_id=? AND event_id=?`).get(app.id, event.id)?.automation_hint, 1, `${kind} must be excluded`);
     }
   });
-  await check('internal-browser-opt-out', async () => {
-    const before = recorded.length;
-    await page.goto('https://lawebs.co.il/?monitor_internal=1');
-    assert.equal(await page.evaluate(() => document.cookie.includes('monitor_internal=1')), true);
-    const after = recorded.length;
-    // Background beacons from the outgoing page may finish during navigation.
-    assert.ok(after >= before);
-    await page.locator('#work').scrollIntoViewIfNeeded();
-    await page.waitForTimeout(16000);
-    assert.equal(recorded.length, after, 'Internal browser emitted analytics');
-  });
+  // Use the 16-second opt-out observation window for the API probes.
+  // Keep them sequential to avoid competing for the SQLite connection.
+  await Promise.all([
+    checkOverview(),
+    check('internal-browser-opt-out', async () => {
+      const before = recorded.length;
+      await page.goto('https://lawebs.co.il/?monitor_internal=1');
+      assert.equal(await page.evaluate(() => document.cookie.includes('monitor_internal=1')), true);
+      const after = recorded.length;
+      // Background beacons from the outgoing page may finish during navigation.
+      assert.ok(after >= before);
+      await page.locator('#work').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(16000);
+      assert.equal(recorded.length, after, 'Internal browser emitted analytics');
+    })
+  ]);
   await check('browser-runtime-and-assets', async () => assert.deepEqual(failures, []));
   // End the opt-out scenario, then release the page before checking the fleet.
   await page.goto('https://lawebs.co.il/?monitor_internal=0', { waitUntil: 'domcontentloaded', timeout: 8000 });

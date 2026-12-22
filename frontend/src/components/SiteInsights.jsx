@@ -55,27 +55,29 @@ export function SpeedPanel({ appId, range }) {
 }
 
 export function NotFoundPanel({ appId, range }) {
-  const [pages, setPages] = useState(null);
+  const [report, setReport] = useState(null);
   useEffect(() => {
     let alive = true;
     apiFetch(`/visitor-analytics/apps/${appId}/not-found?${rangeQuery(range)}`)
-      .then((value) => alive && setPages(value.pages))
-      .catch(() => alive && setPages([]));
+      .then((value) => alive && setReport({ appId, range, pages: value.pages }))
+      .catch(() => alive && setReport({ appId, range, failed: true }));
     return () => { alive = false; };
   }, [appId, range]);
+  const current = report?.appId === appId && report?.range === range ? report : null;
+  const pages = current?.pages;
   return (
-    <Panel title="עמודים שלא נמצאו (404)" hint="כתובות שגולשים, לא בוטים, ניסו לפתוח וקיבלו 'לא נמצא'. מקור אחרון מראה מאיפה הגיעו, למשל קישור ישן בגוגל." bleed>
+    <Panel title="עמודים שלא נמצאו (404)" hint="כתובות שהחזירו שגיאת 404 בבקשות שלא זוהו כאוטומטיות. המקור האחרון הוא הקישור המפנה האחרון שנרשם, אם ידוע." bleed>
       {pages?.length ? (
         <ul className="backup-list">
           {pages.map((row) => (
             <li key={row.path}><div className="backup-row">
               <span><b dir="ltr">{row.path}</b><small dir="ltr">{row.referrer || 'ללא מקור'}</small></span>
-              <span>{formatNumber(row.visitors)} גולשים</span>
+              <span>{formatNumber(row.visitors)} מבקרים משוערים</span>
               <span className="muted">{formatDateTime(row.last_seen)}</span>
             </div></li>
           ))}
         </ul>
-      ) : <Empty text={pages ? 'אין עמודים חסרים בטווח הזה' : 'טוען…'} />}
+      ) : <Empty text={current?.failed ? 'לא ניתן לטעון את דוח העמודים החסרים' : pages ? 'אין עמודים חסרים בטווח הזה' : 'טוען…'} />}
     </Panel>
   );
 }
