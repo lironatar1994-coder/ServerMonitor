@@ -33,6 +33,67 @@ const check = async (name, fn) => {
     }
   }
 };
+// Run the site probes before dashboard and portfolio timings can consume
+// their slot. All pages share one context, with only one probe open at a time.
+async function checkSiteSignals(context, gifts) {
+  const signalDeadline = Math.min(Date.now() + 55000, result.checked + 160000);
+  const signalStep = (timeout, run) => withinSignalBudget(signalDeadline, timeout, run);
+  result.timings.beforeSignals = Date.now() - result.checked;
+  const sites = db.prepare("SELECT id,name,url FROM apps WHERE analytics_enabled=1 AND reporting_enabled=1 AND url IS NOT NULL AND trim(url)<>'' ORDER BY id").all();
+  for (const site of sites) await check(`site-browser-signal-${site.name}`, async () => {
+    assert.ok(Date.now() < signalDeadline, 'Canonical signal check exceeded its runtime budget');
+    const signalPage = await context.newPage();
+    // Only the BestPresent scroll test depends on layout. Other pages need
+    // their real scripts and signed navigation receipt, not a full render.
+    const checkLayout = site.id === gifts?.id;
+    const skip = new Set(['image', 'font', 'media']);
+    if (!checkLayout) skip.add('stylesheet');
+    await signalPage.route('**/*', route => skip.has(route.request().resourceType()) ? route.abort() : route.continue());
+    try {
+    const receipt = signalStep(6000, timeout => signalPage.waitForResponse(response => {
+      if (response.request().method() !== 'POST' || !/(?:visit(?:or)?|browser)[-_]signal/.test(response.url())) return false;
+      try {
+        const body = response.request().postDataJSON();
+        return Boolean(body?.event_id && !body.event_type && (!body.kind || body.kind === 'navigation'));
+      } catch { return false; }
+    }, { timeout })).catch(error => error);
+    const response = await signalStep(8000, timeout => signalPage.goto(site.url, { waitUntil: checkLayout ? 'domcontentloaded' : 'commit', timeout }));
+    assert.ok(response.ok(), 'Canonical website did not return a successful response');
+    const received = await receipt;
+    if (received instanceof Error) throw received;
+    assert.ok(received.ok(), `Browser signal returned HTTP ${received.status()}`);
+    const eventId = received.request().postDataJSON().event_id;
+    assert.equal(db.prepare('SELECT automation_hint FROM browser_signals WHERE app_id=? AND event_id=?').get(site.id, eventId)?.automation_hint, 1,
+      'Canonical browser signal missing or counted as visitor activity');
+    if (checkLayout) {
+      const scrollReceipt = signalStep(4000, timeout => signalPage.waitForResponse(r =>
+        r.url().endsWith('/.well-known/vee-visitor-signal') && r.request().method() === 'POST' &&
+        r.request().postDataJSON().kind === 'engagement', { timeout })).catch(error => error);
+      await signalStep(2500, timeout => signalPage.locator('#menu-btn').press('Enter', { timeout }));
+      await signalPage.keyboard.press('Escape');
+      await signalPage.evaluate(() => {
+        window.scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) * 0.65, behavior: 'instant' });
+        window.dispatchEvent(new Event('scroll'));
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        window.dispatchEvent(new Event('scroll'));
+        window.dispatchEvent(new Event('pagehide'));
+      });
+      const receipt = await scrollReceipt;
+      if (receipt instanceof Error) throw receipt;
+      assert.ok(receipt.ok());
+      const body = receipt.request().postDataJSON();
+      assert.ok(!body.heatmap && !body.views);
+      assert.deepEqual(body.zones, [{zone: 'bp:header:menu', taps: 1}]);
+      assert.deepEqual(db.prepare('SELECT zone,taps,automation_hint FROM engagement_zones WHERE app_id=? AND event_id=?').get(site.id, body.event_id),
+        {zone: 'bp:header:menu', taps: 1, automation_hint: 1});
+      const stored = db.prepare('SELECT scroll_depth,automation_hint FROM engagement_signals WHERE app_id=? AND event_id=?').get(site.id, body.event_id);
+      assert.deepEqual(stored, { scroll_depth: 65, automation_hint: 1 });
+    }
+    } finally { await signalPage.close(); }
+  });
+  result.timings.signals = Date.now() - result.checked - result.timings.beforeSignals;
+}
+
 let previous = {};
 try { previous = JSON.parse(fs.readFileSync(output, 'utf8')); } catch { /* first run */ }
 let browser;
@@ -54,6 +115,8 @@ let browser;
   };
   browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage', '--renderer-process-limit=2'] });
   const context = await browser.newContext({ userAgent: 'Mozilla/5.0 ServerMonitor-Audit-Bot/1.0', viewport: { width: 1365, height: 900 } });
+  const gifts = db.prepare("SELECT id FROM apps WHERE systemd_unit='bestpresent-en.service'").get();
+  await checkSiteSignals(context, gifts);
   const page = await context.newPage(); page.setDefaultTimeout(25000);
   const failures = [];
   page.on('pageerror', () => failures.push('JavaScript exception'));
@@ -78,7 +141,6 @@ let browser;
   await context.addCookies([{ name: '__Host-monitor', value: token, url: new URL(monitor).origin, httpOnly: true, secure: true, sameSite: 'Strict' }]);
   await check('monitor-identity-cannot-open-vault', async () => { const r = await fetch(monitor + '/api/vault/status', { headers: { Authorization: `Bearer ${token}` } }); assert.equal(r.status, 403); });
   const alenu = db.prepare("SELECT id FROM apps WHERE name='Alenu'").get();
-  const gifts = db.prepare("SELECT id FROM apps WHERE systemd_unit='bestpresent-en.service'").get();
   const routes = [...(gifts ? [`/services/${gifts.id}`] : []), '/visitors', `/visitors/${app.id}`, ...(alenu ? [`/visitors/${alenu.id}`, `/visitors/${alenu.id}?view=sources`] : []), '/infrastructure', '/services', `/services/${app.id}`, '/settings', '/clients', `/clients/${app.id}`];
   for (const route of routes) {
     // Load the route once, then exercise its responsive layout. Any failed
@@ -228,65 +290,9 @@ let browser;
     })
   ]);
   await check('browser-runtime-and-assets', async () => assert.deepEqual(failures, []));
-  // End the opt-out scenario, then release the page before checking the fleet.
+  // End the opt-out scenario and release the page before checking Alenu.
   await page.goto('https://lawebs.co.il/?monitor_internal=0', { waitUntil: 'domcontentloaded', timeout: 8000 });
   await page.close();
-  const signalDeadline = Math.min(Date.now() + 55000, result.checked + 160000);
-  const signalStep = (timeout, run) => withinSignalBudget(signalDeadline, timeout, run);
-  result.timings.beforeSignals = Date.now() - result.checked;
-  const sites = db.prepare("SELECT id,name,url FROM apps WHERE analytics_enabled=1 AND reporting_enabled=1 AND url IS NOT NULL AND trim(url)<>'' ORDER BY id").all();
-  for (const site of sites) await check(`site-browser-signal-${site.name}`, async () => {
-    assert.ok(Date.now() < signalDeadline, 'Canonical signal check exceeded its runtime budget');
-    const signalPage = await context.newPage();
-    // Only the BestPresent scroll test depends on layout. Other pages need
-    // their real scripts and signed navigation receipt, not a full render.
-    const checkLayout = site.id === gifts?.id;
-    const skip = new Set(['image', 'font', 'media']);
-    if (!checkLayout) skip.add('stylesheet');
-    await signalPage.route('**/*', route => skip.has(route.request().resourceType()) ? route.abort() : route.continue());
-    try {
-    const receipt = signalStep(6000, timeout => signalPage.waitForResponse(response => {
-      if (response.request().method() !== 'POST' || !/(?:visit(?:or)?|browser)[-_]signal/.test(response.url())) return false;
-      try {
-        const body = response.request().postDataJSON();
-        return Boolean(body?.event_id && !body.event_type && (!body.kind || body.kind === 'navigation'));
-      } catch { return false; }
-    }, { timeout })).catch(error => error);
-    const response = await signalStep(8000, timeout => signalPage.goto(site.url, { waitUntil: checkLayout ? 'domcontentloaded' : 'commit', timeout }));
-    assert.ok(response.ok(), 'Canonical website did not return a successful response');
-    const received = await receipt;
-    if (received instanceof Error) throw received;
-    assert.ok(received.ok(), `Browser signal returned HTTP ${received.status()}`);
-    const eventId = received.request().postDataJSON().event_id;
-    assert.equal(db.prepare('SELECT automation_hint FROM browser_signals WHERE app_id=? AND event_id=?').get(site.id, eventId)?.automation_hint, 1,
-      'Canonical browser signal missing or counted as visitor activity');
-    if (checkLayout) {
-      const scrollReceipt = signalStep(4000, timeout => signalPage.waitForResponse(r =>
-        r.url().endsWith('/.well-known/vee-visitor-signal') && r.request().method() === 'POST' &&
-        r.request().postDataJSON().kind === 'engagement', { timeout })).catch(error => error);
-      await signalStep(2500, timeout => signalPage.locator('#menu-btn').press('Enter', { timeout }));
-      await signalPage.keyboard.press('Escape');
-      await signalPage.evaluate(() => {
-        window.scrollTo({ top: (document.documentElement.scrollHeight - innerHeight) * 0.65, behavior: 'instant' });
-        window.dispatchEvent(new Event('scroll'));
-        window.scrollTo({ top: 0, behavior: 'instant' });
-        window.dispatchEvent(new Event('scroll'));
-        window.dispatchEvent(new Event('pagehide'));
-      });
-      const receipt = await scrollReceipt;
-      if (receipt instanceof Error) throw receipt;
-      assert.ok(receipt.ok());
-      const body = receipt.request().postDataJSON();
-      assert.ok(!body.heatmap && !body.views);
-      assert.deepEqual(body.zones, [{zone: 'bp:header:menu', taps: 1}]);
-      assert.deepEqual(db.prepare('SELECT zone,taps,automation_hint FROM engagement_zones WHERE app_id=? AND event_id=?').get(site.id, body.event_id),
-        {zone: 'bp:header:menu', taps: 1, automation_hint: 1});
-      const stored = db.prepare('SELECT scroll_depth,automation_hint FROM engagement_signals WHERE app_id=? AND event_id=?').get(site.id, body.event_id);
-      assert.deepEqual(stored, { scroll_depth: 65, automation_hint: 1 });
-    }
-    } finally { await signalPage.close(); }
-  });
-  result.timings.signals = Date.now() - result.checked - result.timings.beforeSignals;
   if (alenu) await check('alenu-journey-signals', async () => {
     const probe = await context.newPage();
     const seen = new Map();
