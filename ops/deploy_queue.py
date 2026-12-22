@@ -16,6 +16,23 @@ ROOT = Path('/var/lib/lawebs-deploy')
 APPS = {'server-monitor', 'dfus-reuven', 'bestpresent-en', 'bestpresent', 'gameprototype'}
 MAX_WAIT = 90 * 60
 BOOT = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+LEGACY_LOCKS = [Path('/run') / f'{name}-deploy.lock' for name in ('bestpresent', 'bestpresent-en', 'gameprototype')]
+LEGACY_LOCKS.append(Path('/var/lock/dfus-reuven-deploy.lock'))
+
+
+def legacy_busy(paths):
+    # An installer started outside the queue may already have its own lock.
+    # Probe existing files only and close each descriptor before starting a
+    # child: the installer itself acquires the same project lock.
+    for path in paths:
+        try:
+            with path.open('rb') as handle:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except FileNotFoundError:
+            continue
+        except BlockingIOError:
+            return True
+    return False
 
 
 def identity(pid):
@@ -64,7 +81,7 @@ def locked(root):
         tmp.replace(path)
 
 
-def run(app, revision, command, root=ROOT, timeout=MAX_WAIT, interval=1):
+def run(app, revision, command, root=ROOT, timeout=MAX_WAIT, interval=1, locks=()):
     if app not in APPS or not re.fullmatch(r'[a-f0-9]{40}|[0-9]{8}-[0-9]{6}', revision) or not command:
         raise ValueError('Invalid project, revision or command')
     ticket = uuid.uuid4().hex
@@ -80,7 +97,7 @@ def run(app, revision, command, root=ROOT, timeout=MAX_WAIT, interval=1):
         while True:
             with locked(root) as state:
                 current = state['active'][0]
-                if current['ticket'] == ticket:
+                if current['ticket'] == ticket and not legacy_busy(locks):
                     current.update(status='running', started=int(time.time() * 1000))
                     # Preserve stdin for installers piped in from tar. No lock handles
                     # are inherited by daemons that may outlive this deployment.
@@ -107,4 +124,4 @@ if __name__ == '__main__':
         sys.exit('Usage as root: lawebs-deploy PROJECT REVISION -- PROGRAM [ARGS...]')
     # A dropped SSH connection must not start the next job over a live child.
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
-    sys.exit(run(sys.argv[1], sys.argv[2], sys.argv[4:]))
+    sys.exit(run(sys.argv[1], sys.argv[2], sys.argv[4:], locks=LEGACY_LOCKS))

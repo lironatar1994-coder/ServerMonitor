@@ -78,7 +78,8 @@
 
 ## Verification
 
-- `test_deploy_queue.py` exercises isolated FIFO jobs, failed commands, timeout, stale owners, permissions and installer stdin on Linux.
+- Before starting a queued job, wait for an existing KAID, Dfus or BestPresent installer lock to clear. `test_deploy_queue.py` exercises this gate, isolated FIFO jobs, failed commands, timeout, stale owners, permissions and installer stdin on Linux.
+- On the overview, verify BestPresent English inside the site ledger. A matching name in the collapsed daily summary cannot satisfy the check.
 
 - `node ops/auth-review.cjs` uses an isolated synthetic database and browser to decode the actual locally generated Google Authenticator QR, verify refresh/retry, phone/manual entry, real enrollment, backup download/copy and one-use recovery. It denies external network requests and saves only synthetic review evidence under `.impeccable/review/auth/`; never aim it at production.
 

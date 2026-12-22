@@ -1,4 +1,5 @@
 import concurrent.futures
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -70,6 +71,15 @@ class DeployQueue(unittest.TestCase):
             self.assertEqual(self.job('server-monitor', 'raise SystemExit(1)', 0.05), 75)
             self.assertEqual(first.result(), 0)
         self.assertEqual(self.state()['history'][1]['status'], 'expired')
+
+    def test_running_legacy_installer_holds_queue(self):
+        legacy = self.root / 'other.lock'
+        command = [sys.executable, '-c', 'pass']
+        with legacy.open('w') as fp:
+            fcntl.flock(fp, fcntl.LOCK_EX)
+            self.assertEqual(run('server-monitor', 'b'*40, command, self.root, 0.03, 0.01, [legacy]), 75)
+            self.assertNotIn('started', self.state()['history'][0])
+        self.assertEqual(run('server-monitor', 'b'*40, command, self.root, 1, 0.01, [legacy]), 0)
 
     @unittest.skipUnless(os.geteuid() == 0, 'root CLI')
     def test_pipe_install_preserves_stdin(self):
