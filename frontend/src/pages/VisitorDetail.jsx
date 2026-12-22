@@ -91,7 +91,7 @@ const VisitorDetail = ({ diagnostics = false }) => {
       const [analytics, productEngagement, prior] = await Promise.all([
         apiFetch(`/visitor-analytics/apps/${id}?${query}`),
         apiFetch(`/visitor-analytics/apps/${id}/engagement?${query}`).catch(error => ({ error: error.message })),
-        apiFetch(`/visitor-analytics/apps/${id}?${rangeQuery(previousRange(range))}`).catch(error => ({ error: error.message }))
+        apiFetch(`/visitor-analytics/apps/${id}?${rangeQuery(previousRange(range))}&projection=browser`).catch(error => ({ error: error.message }))
       ]);
       if (seq !== sequence.current) return;
       setPrevious(prior.error ? null : prior);

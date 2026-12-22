@@ -93,6 +93,8 @@ When the user requests a durable behavior change, record it here or in the relev
 - Design for a quick daily check: what changed, what needs attention, which site to open. Use the porcelain/white/slate/petrol system in `DESIGN.md`, self-hosted Heebo and tabular numbers throughout. Keep infrastructure graphite using the same primitives. No decorative animation, glass, new visual dependencies, or tracking/database changes made solely for visual design.
 - Keep `/visitors` labeled `אתרים` as the landing page, open every new visit on the last 24 hours unless a link carries exact dates (a chosen period lasts only for that browser tab), and preserve exact dates through site switching and authentication. Website, client follow-up, and server operations remain separate workspaces.
 - Optimise every screen for scanning and doing, not for reading. Keep copy minimal, put numbers and controls above the fold on desktop and mobile alike, and move explanations into on-demand hints. Do not reintroduce oversized display headlines or marketing paragraphs.
+- Queue production installs for Server Monitor, KAID, Dfus Reuven, BestPresent and BestPresent English through the shared host runner. Keep builds and uploads independent. Recheck the monitor revision before publishing and remove only that deployment's archive.
+- Show confirmed deployments, waiting jobs and nearby performance or availability changes under תפעול. Identify ordinary runtime starts separately. Keep yesterday's actionable visitor summary and the seven-day slow-page review on אתרים. Separate phone, tablet, desktop and unknown screen sizes.
 - Prefer short nouns and familiar action icons. Show numeric column labels once per list; use accessible icon controls for repeated edit/copy/site-switch actions. Keep source distinctions, failures and low-sample limitations available without repeating explanatory paragraphs.
 - Keep the whole interface consistent and professional: slate navigation, porcelain canvas, white summaries/tables/plots, restrained petrol actions and selection, and graphite infrastructure. Use shared surface and status tokens, aligned numbers, compact headers and subtle boundaries. Activity bars must encode actual measurements. Avoid decorative animation, glow, decorative badges and repeated metric icons. Keep brief labels, functional accessible icons, real failures and measurement uncertainty; explanations open on demand.
 - Production city/region enrichment reads `GEOIP_DB_PATH`, defaulting to `/usr/share/GeoIP/GeoLite2-City.mmdb`; deployment must warn but continue when the local database is unavailable.
@@ -149,7 +151,7 @@ When the user requests a durable behavior change, record it here or in the relev
 
 ## Child DOX Index
 
-- `ops/AGENTS.md` - Verified backups, safe cleanup, resource health, and one maintenance scheduler.
+- `ops/AGENTS.md` - Shared deployment queue, verified backups, safe cleanup, resource health and the maintenance scheduler.
 - `PRODUCT.md` - Confirmed internal product scope and client-growth constraints.
 - `DESIGN.md` - Daily-check visual system, responsive hierarchy, component and email presentation contracts.
 - `.impeccable/AGENTS.md` - Design preview extensions and ignored local review evidence.

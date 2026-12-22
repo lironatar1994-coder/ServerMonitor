@@ -107,14 +107,29 @@ function pageInsights(db, now) {
 
 function speedInsights(db, now) {
     const { vitalsSummary } = require('./observability');
+    const { slowPages, seconds } = require('./dailyBrief');
     const items = [];
+    const from = iso(now - DAY), to = iso(now);
+    const pages = slowPages(db, from, to).pages;
+    const alerted = new Set();
+    // One actionable speed notice per site and day, even for slow new pages.
+    for (const page of pages) {
+        if (alerted.has(page.app_id)) continue;
+        alerted.add(page.app_id);
+        items.push({ key: `speed:${page.app_id}:${israelDate(now)}`, category: 'speed', app_id: page.app_id,
+            title: `עמוד נטען לאט · ${page.name}`,
+            body: `${page.device_label} · ${seconds(page.lcp_ms)} שנ׳ לטעינת התוכן הראשי · ${n(page.samples)} מדידות. כדאי לבדוק את העמוד.`,
+            url: `${BASE}/visitors/${page.app_id}?${new URLSearchParams({ from, to })}#speed` });
+    }
+    // Retain the existing whole-site regression when no individual page qualifies.
     for (const site of sites(db)) {
-        const recent = vitalsSummary(db, site.id, iso(now - DAY), iso(now)).overall;
-        if (recent.samples < 20 || recent.lcp_ms == null || recent.lcp_ms <= 4000) continue;
-        const before = vitalsSummary(db, site.id, iso(now - 8 * DAY), iso(now - DAY)).overall;
-        if (before.samples < 20 || before.lcp_ms == null || before.lcp_ms > 4000) continue;
+        if (alerted.has(site.id)) continue;
+        const recent = vitalsSummary(db, site.id, from, to).overall;
+        if (recent.lcp_ms_samples < 20 || recent.lcp_ms <= 4000) continue;
+        const before = vitalsSummary(db, site.id, iso(now - 8 * DAY), from).overall;
+        if (before.lcp_ms_samples < 20 || before.lcp_ms > 4000) continue;
         items.push({ key: `speed:${site.id}:${israelDate(now)}`, category: 'speed', app_id: site.id, title: `האתר נטען לאט יותר · ${site.name}`,
-            body: `טעינת התוכן הראשי: ${(recent.lcp_ms / 1000).toFixed(1)} שניות (קודם ${(before.lcp_ms / 1000).toFixed(1)}).`, url: `${BASE}/visitors/${site.id}` });
+            body: `טעינת התוכן הראשי נמשכה ${seconds(recent.lcp_ms)} שניות (קודם ${seconds(before.lcp_ms)}).`, url: `${BASE}/visitors/${site.id}?${new URLSearchParams({ from, to })}#speed` });
     }
     return items;
 }
@@ -123,28 +138,18 @@ function speedInsights(db, now) {
 function digest(db, now) {
     if (israelHour(now) < 8) return [];
     const today = israelDate(now);
-    const midnight = (date) => {
-        const probe = new Date(`${date}T12:00:00Z`);
-        const offset = Date.parse(probe.toLocaleString('en-US', { timeZone: 'Asia/Jerusalem' })) - Date.parse(probe.toLocaleString('en-US', { timeZone: 'UTC' }));
-        return Date.parse(`${date}T00:00:00Z`) - offset;
-    };
-    const end = midnight(today);
-    const start = midnight(israelDate(end - HOUR));
-    const previous = midnight(israelDate(start - HOUR));
-    let visits = 0, before = 0, clicks = 0;
-    for (const site of sites(db)) {
-        visits += sessions(db, site.id, iso(start), iso(end));
-        before += sessions(db, site.id, iso(previous), iso(start));
-        clicks += contacts(db, site.id, iso(start), iso(end));
-    }
+    const { visits, before, clicks, highlights, from, to } = require('./dailyBrief').dashboardBrief(db, now);
     const open = db.prepare("SELECT COUNT(*) AS n FROM growth_leads WHERE archived = 0 AND status IN ('new','working','contacted','qualified')").get().n;
     const down = db.prepare("SELECT COUNT(*) AS n FROM apps WHERE status <> 'online' AND alerts_enabled <> 0").get().n;
     const delta = visits - before;
+    const focus = highlights[0];
+    const next = down ? `${n(down)} שירותים לא זמינים · לבדוק תקלות בתפעול`
+        : focus ? `${focus.name} · ${focus.text} · ${focus.action}` : 'אין מספיק נתונים לזיהוי שינוי';
     return [{
         key: `digest:${today}`, category: 'digest', app_id: null, title: 'סיכום אתמול',
-        body: [`${n(visits)} ביקורים (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${n(Math.abs(delta))})`, `${n(clicks)} לחיצות קשר`,
-            `${n(open)} פניות פתוחות`, down ? `${n(down)} שירותים לא זמינים` : 'הכול זמין'].join(' · '),
-        url: `${BASE}/visitors`
+        body: [next, `${n(visits)} ביקורים שנמדדו (${delta > 0 ? '+' : delta < 0 ? '−' : '±'}${n(Math.abs(delta))})`,
+            `${n(clicks)} לחיצות קשר`, `${n(open)} פניות פתוחות כעת`].join(' · '),
+        url: down ? `${BASE}/operations/availability` : `${BASE}/visitors?${new URLSearchParams({ from, to })}#daily`
     }];
 }
 

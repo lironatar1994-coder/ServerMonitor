@@ -246,7 +246,8 @@ router.get('/operational-health', async (req, res, next) => {
 });
 
 router.get('/availability', (req, res) => {
-    res.json({ apps: require('../observability').availabilitySummary(db), external_sources: require('../externalChecks').externalSummary(db).sources });
+    res.json({ apps: require('../observability').availabilitySummary(db), external_sources: require('../externalChecks').externalSummary(db).sources,
+        deployments: require('../deployments').deployments(db) });
 });
 
 router.get('/backups', (req, res) => {

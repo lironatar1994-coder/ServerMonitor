@@ -181,24 +181,64 @@ function cleanVitals(body) {
     return values;
 }
 
-/** p75 per metric, the threshold Google uses for "good" Core Web Vitals. */
+// The site collector measures viewport classes. Missing or unfamiliar values
+// stay separate, including in comparisons with older data.
+const devices = ['mobile', 'tablet', 'desktop', 'unknown'];
+const p75 = values => {
+    const sorted = values.filter(value => value != null).sort((a, b) => a - b);
+    return sorted.length ? sorted[Math.floor(sorted.length * 0.75)] : null;
+};
+function summarise(items) {
+    const result = { samples: items.length, last_sample: items.at(-1)?.occurred_at || null };
+    for (const field of Object.keys(VITALS_LIMITS)) {
+        const values = items.map(row => row[field]).filter(value => value != null);
+        result[field] = p75(values);
+        result[field + '_samples'] = values.length;
+    }
+    return result;
+}
+
+function pageSpeeds(rows) {
+    const paths = new Map();
+    for (const row of rows) {
+        if (row.lcp_ms == null) continue;
+        const device = devices.includes(row.device) ? row.device : 'unknown';
+        if (!paths.has(row.path)) paths.set(row.path, new Map());
+        const groups = paths.get(row.path);
+        if (!groups.has(device)) groups.set(device, []);
+        groups.get(device).push(row.lcp_ms);
+    }
+    const pages = [];
+    for (const [path, groups] of paths) {
+        for (const [device, samples] of groups) {
+            const lcp_ms = p75(samples);
+            pages.push({ path, device, samples: samples.length, lcp_ms,
+                slow: samples.length >= 20 && lcp_ms > 4000 });
+        }
+    }
+    return pages.sort((a, b) => Number(b.slow) - Number(a.slow) || b.lcp_ms - a.lcp_ms || b.samples - a.samples);
+}
+
 function vitalsSummary(db, appId, from, to) {
-    const rows = db.prepare(`SELECT path, device, lcp_ms, inp_ms, cls, ttfb_ms FROM web_vitals
-        WHERE app_id = ? AND automation_hint = 0 AND occurred_at >= ? AND occurred_at < ?`).all(appId, from, to);
-    const p75 = (values) => {
-        const sorted = values.filter((value) => value != null).sort((a, b) => a - b);
-        return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.75))] : null;
-    };
-    const summarise = (items) => ({ samples: items.length, lcp_ms: p75(items.map((r) => r.lcp_ms)), inp_ms: p75(items.map((r) => r.inp_ms)),
-        cls: p75(items.map((r) => r.cls)), ttfb_ms: p75(items.map((r) => r.ttfb_ms)) });
+    const rows = db.prepare(`SELECT path, device, lcp_ms, inp_ms, cls, ttfb_ms, occurred_at FROM web_vitals
+        WHERE app_id = ? AND automation_hint = 0 AND occurred_at >= ? AND occurred_at < ?
+        ORDER BY occurred_at`).all(appId, from, to);
+    const byDevice = Object.fromEntries(devices.map(device => [device, []]));
     const byPath = new Map();
-    rows.forEach((row) => byPath.set(row.path, [...(byPath.get(row.path) || []), row]));
+    for (const row of rows) {
+        byDevice[devices.includes(row.device) ? row.device : 'unknown'].push(row);
+        if (!byPath.has(row.path)) byPath.set(row.path, []);
+        byPath.get(row.path).push(row);
+    }
+    const speeds = pageSpeeds(rows).filter(item => item.samples >= 3);
     return {
         overall: summarise(rows),
-        mobile: summarise(rows.filter((row) => row.device === 'mobile')),
-        desktop: summarise(rows.filter((row) => row.device !== 'mobile')),
+        last_sample: rows.at(-1)?.occurred_at || null,
+        ...Object.fromEntries(devices.map(key => [key, { ...summarise(byDevice[key]),
+            pages: speeds.filter(row => row.device === key).slice(0, 10) }])),
+        page_devices: speeds.slice(0, 10),
         pages: [...byPath.entries()].map(([path, items]) => ({ path, ...summarise(items) }))
-            .filter((item) => item.samples >= 3).sort((a, b) => (b.lcp_ms || 0) - (a.lcp_ms || 0)).slice(0, 10)
+            .filter(item => item.samples >= 3).sort((a, b) => (b.lcp_ms || 0) - (a.lcp_ms || 0)).slice(0, 10)
     };
 }
 
@@ -226,5 +266,5 @@ function silentTrackers(db, now = Date.now()) {
     });
 }
 
-module.exports = { initializeObservability, recordStatus, availability, availabilitySummary, recordRuntimeStarts, timeline,
+module.exports = { pageSpeeds, initializeObservability, recordStatus, availability, availabilitySummary, recordRuntimeStarts, timeline,
     validateNote, notFoundPages, cleanVitals, vitalsSummary, silentTrackers, sqliteTime };

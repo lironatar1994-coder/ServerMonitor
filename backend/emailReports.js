@@ -33,7 +33,14 @@ function getTimezoneOffset(date) {
 
 function israelMidnightUtc(year, month, day) {
     const guess = new Date(Date.UTC(year, month - 1, day, 0, 0, 0));
-    return new Date(guess.getTime() - getTimezoneOffset(guess));
+    // On clock-change days UTC midnight may already be on the new offset.
+    const first = new Date(guess.getTime() - getTimezoneOffset(guess));
+    return new Date(guess.getTime() - getTimezoneOffset(first));
+}
+
+function israelDayStart(now, shift = 0) {
+    const local = shiftLocalDate(getIsraelParts(now), shift);
+    return israelMidnightUtc(local.year, local.month, local.day).toISOString();
 }
 
 function shiftLocalDate(parts, days) {
@@ -218,4 +225,4 @@ function startEmailReports() {
     schedulerTimer = setInterval(checkSchedules, CHECK_INTERVAL_MS);
 }
 
-module.exports = { buildOperationsData, buildPeriod, buildReportData, checkSchedules, getMailerConfig, renderEmail, sendReport, startEmailReports };
+module.exports = { buildOperationsData, buildPeriod, buildReportData, checkSchedules, getMailerConfig, israelDayStart, renderEmail, sendReport, startEmailReports };

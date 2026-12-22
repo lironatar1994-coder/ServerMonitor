@@ -65,7 +65,8 @@ try {
     # 4. Server side: same commit, prebuilt dashboard, dependencies only when the lock file changed.
     Write-Host 'Running the server deployment...' -ForegroundColor Blue
     $browserCheck = if ($SkipTests) { 'SKIP_DEPLOY_BROWSER_CHECK=1 ' } else { '' }
-    $remote = "cd /root/ServerMonitor && git fetch origin main && git reset --hard origin/main && chmod +x deploy_linux.sh && ${browserCheck}PREBUILT_FRONTEND=$INCOMING/frontend-dist-$sha.tar.gz ./deploy_linux.sh"
+    $publish = "cd /root/ServerMonitor && git fetch origin main && test `$(git rev-parse origin/main) = $sha && git reset --hard $sha && chmod +x deploy_linux.sh && ${browserCheck}EXPECTED_REVISION=$sha PREBUILT_FRONTEND=$INCOMING/frontend-dist-$sha.tar.gz ./deploy_linux.sh"
+    $remote = "/usr/local/sbin/lawebs-deploy server-monitor $sha -- bash -ec '$publish'"
     & ssh $SSH_HOST $remote
     if ($LASTEXITCODE -ne 0) { Write-Host "`n[!] DEPLOYMENT FAILED" -ForegroundColor Red; exit $LASTEXITCODE }
 

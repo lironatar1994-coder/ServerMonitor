@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ChevronLeft, RefreshCw } from 'lucide-react';
 import { DataState, Empty, Panel, PageHead, Stat, StatRow } from '../components/AnalyticsParts';
 import OpsTabs from '../components/OpsTabs';
+import DeploymentHistory from '../components/DeploymentHistory';
 import { apiFetch } from '../lib/api';
 import { formatAgo, formatDateTime, formatNumber } from '../lib/format';
 import { useVisiblePolling } from '../lib/useVisiblePolling';
@@ -29,11 +30,12 @@ const outside = (rows = []) => {
 export default function Availability() {
   const [apps, setApps] = useState(null);
   const [sources, setSources] = useState([]);
+  const [deployments, setDeployments] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const load = useCallback(async () => {
     setLoading(true);
-    try { const data = await apiFetch('/apps/availability'); setApps(data.apps); setSources(data.external_sources || []); setError(''); }
+    try { const data = await apiFetch('/apps/availability'); setApps(data.apps); setSources(data.external_sources || []); setDeployments(data.deployments); setError(''); }
     catch (e) { setError(e.message); }
     finally { setLoading(false); }
   }, []);
@@ -67,6 +69,7 @@ export default function Availability() {
             foot={lastOutside ? <><bdi dir="ltr">{lastOutside.source}</bdi>{lastOutside.inconclusive ? ': רוב האתרים נכשלו, כנראה בעיית חיבור אצל הבודק' : outsideFailing ? ` · ${outsideFailing} לא נפתחים` : ''}</> : undefined}
             hint="סוכן המחשב פותח כל כתובת ציבורית מחיבור האינטרנט שלו כל 10 דקות, כמו גולש. כך נתפסות תקלות DNS, רשת ותעודה שבדיקה מתוך השרת לא רואה. כשהמחשב כבוי אין מדידה." />
         </StatRow>
+        <DeploymentHistory data={deployments} />
         <Panel title="לפי שירות" hint="אחוז הזמן שבו השירות ענה תקין מתוך הזמן שנמדד. מהירות היא הזמן עד תחילת התשובה; מעל 4 שניות פעמיים ברצף שולח התראה. מבחוץ: זמן התשובה כשהכתובת נפתחת מהמחשב; כשלון פעמיים ברצף בזמן שהשרת עונה שולח התראה." bleed>
           {rows.length ? (
             <div className="availability-table" role="table" aria-label="זמינות ומהירות לפי שירות">

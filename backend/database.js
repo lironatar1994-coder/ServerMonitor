@@ -203,8 +203,6 @@ db.exec(`
 
     CREATE INDEX IF NOT EXISTS idx_visitor_events_app_ip_time
         ON visitor_events (app_id, ip, occurred_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_visitor_events_app_bot_time
-        ON visitor_events (app_id, is_bot, occurred_at DESC);
     CREATE INDEX IF NOT EXISTS idx_browser_signals_app_time
         ON browser_signals (app_id, occurred_at DESC);
     CREATE INDEX IF NOT EXISTS idx_browser_signals_app_visitor_time
@@ -332,14 +330,20 @@ try {
 }
 
 db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_visitor_events_app_page_time
-        ON visitor_events (app_id, is_bot, is_page_view, occurred_at DESC);
+    -- Page rankings and missing-page reports need only a small fraction of the ledger.
+    CREATE INDEX IF NOT EXISTS idx_visitor_app_pages ON visitor_events
+        (app_id, occurred_at DESC, ip) WHERE is_bot = 0 AND is_page_view = 1;
+    CREATE INDEX IF NOT EXISTS idx_visitor_app_missing ON visitor_events
+        (app_id, occurred_at DESC, path, ip, method) WHERE is_bot = 0 AND is_page_view = 0 AND status = 404;
     -- Range summaries and per-site rankings can scan narrow indexes instead of loading every request body.
     CREATE INDEX IF NOT EXISTS idx_visitor_range_stats ON visitor_events
         (occurred_at, is_bot, is_page_view, ip, bot_classification);
     CREATE INDEX IF NOT EXISTS idx_visitor_app_summary ON visitor_events
         (app_id, occurred_at DESC, is_bot, is_page_view, ip, bot_classification);
     DROP INDEX IF EXISTS idx_visitor_app_stats;
+    -- Raw bot diagnostics can filter the covering app/time index. Free pages stay reusable in WAL mode.
+    DROP INDEX IF EXISTS idx_visitor_events_app_page_time;
+    DROP INDEX IF EXISTS idx_visitor_events_app_bot_time;
     CREATE INDEX IF NOT EXISTS idx_browser_range_summary ON browser_signals
         (occurred_at, app_id, automation_hint, visitor_hash, visit_hash);
     -- Only candidate pages need the dimension fields. Keep raw assets and bot requests out.

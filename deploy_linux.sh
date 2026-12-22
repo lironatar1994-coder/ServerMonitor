@@ -27,11 +27,24 @@ if command -v ionice > /dev/null 2>&1; then LOW_PRIORITY+=(ionice -c 3); fi
 
 echo "[INFO] Starting Deployment..."
 cd "$APP_ROOT"
+if [ -z "${EXPECTED_REVISION:-}" ]; then
+  git fetch origin main
+  revision="$(git rev-parse origin/main)"
+  exec /usr/local/sbin/lawebs-deploy server-monitor "$revision" -- env EXPECTED_REVISION="$revision" bash -ec '
+    git fetch origin main
+    test "$(git rev-parse origin/main)" = "$EXPECTED_REVISION" || exit 75
+    git reset --hard "$EXPECTED_REVISION"
+    exec bash ./deploy_linux.sh
+  '
+fi
 
 # 1. Git Sync
 echo "[INFO] Pulling latest code..."
 git fetch origin main
-git reset --hard origin/main
+test "$(git rev-parse origin/main)" = "$EXPECTED_REVISION" || { echo 'Superseded during deployment'; exit 75; }
+git reset --hard "$EXPECTED_REVISION"
+install -m 0755 ops/deploy_queue.py /usr/local/sbin/.lawebs-deploy.next
+mv -f /usr/local/sbin/.lawebs-deploy.next /usr/local/sbin/lawebs-deploy
 
 # 2. Runtime backup
 echo "[INFO] Backing up monitor database..."
@@ -98,7 +111,7 @@ if [ -n "${PREBUILT_FRONTEND:-}" ] && [ "$(basename "$PREBUILT_FRONTEND")" = "fr
   # Archives packed on Windows carry no Unix modes; serve them read-only.
   chown -R root:root "$FRONTEND_DIR/dist"
   chmod -R u=rwX,go=rX "$FRONTEND_DIR/dist"
-  find "$(dirname "$PREBUILT_FRONTEND")" -maxdepth 1 -name 'frontend-dist-*.tar.gz' -delete
+  rm -f -- "$PREBUILT_FRONTEND"
   # Dashboard builds run on the PC; build-only packages would just occupy server disk.
   rm -rf "$FRONTEND_DIR/node_modules"
 else

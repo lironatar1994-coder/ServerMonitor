@@ -16,6 +16,9 @@
 - `server.js` owns middleware, API mounting, frontend static serving, and process startup.
 - `database.js` owns schema creation, migrations, explicit bootstrap accounts, and seed monitor records.
 - `monitor.js` owns background health, PM2, log, metric, and alert collection.
+- `deployments.js` adds sanitized active jobs, 30 recent results and 20 separate runtime starts to authenticated `/apps/availability`. Bind only known project keys to exact runtimes. Show mean response samples for 30 minutes before and after and any new outage during or shortly after the job. Never imply causality or send commands, process identities or queue paths to the browser.
+- `dailyBrief.js` owns authenticated `/visitor-analytics/daily-brief`, cached for ten minutes within an Israel day. Use the same completed periods as reports, with clock-change offsets at local midnight. Compare yesterday to the preceding day and seven-day baseline. Rank missing pages, traffic shifts and slow pages with specific actions. Reuse the existing 08:00 digest and its notification key.
+- Web vitals group by screen width class including tablet and unknown. Keep valid counts per metric. Detect a slow page across every analytics site at more than 4 seconds p75 LCP with at least 20 valid non-automated measurements for a single path and screen class. Check the rolling day for one speed insight per site/day and seven completed days for the overview. Preserve the site-wide regression check when no page qualifies.
 - `httpHealth.js` owns fresh-connection HTTP probes with a five-second total deadline per attempt (ten for public URL probes), one transport-failure retry, and error codes for failed checks. HTTP failures remain visible immediately; recovered latency includes the failed attempt.
 - `logParser.js` owns host-aware Nginx access-log filtering, visitor parsing, and heuristic bot classification.
 - `visitorAnalytics.js` owns cursor-based access-log ingestion, initial bounded backfill, GeoIP enrichment, and raw-event retention.
@@ -65,6 +68,7 @@
 
 - Cross-site new/returning lookups use partial candidate IP/time indexes and a global time index; keep the 1/30/90-day overview under the browser-check latency budget. Keep per-site request summaries covered through bot_classification, cross-site browser summaries indexed by time, and dimension lookups restricted to candidate pages. Chart counts scan UTC intervals clipped to the selected half-open range with at most 91 buckets. Dashboard HTML is not cacheable and missing asset chunks return 404.
 - Browser-check results become stale after seven hours, allowing the six-hour production cadence plus scheduling grace; failed results remain visible immediately.
+- Use `idx_visitor_app_pages` for candidate pages and `idx_visitor_app_missing` for 404s. Raw diagnostics use the covering site/time index. Keep 90 days of records and reuse free SQLite pages. The signed-in previous-period `projection=browser` reads only browser series and, on the overview, measured visits per site.
 - Silent-tracker alerts require prior measured browser activity and recent server page candidates without visitor browser signals. Suppress this inference when that same site stored a signed navigation from the exact `ServerMonitor-Audit-Bot/1.0` checker in the preceding six hours; generic automation, other sites, expired and future receipts do not qualify. Checker rows stay excluded from visitor counts, and recurring browser-check failures remain independently visible.
 - Portfolio action metadata accepts only known project slugs and placement names. LA webs engagement batches contain time deltas; aggregate their time per session/page and use maximum scroll reach. Other sites retain their existing measurement semantics.
 - `slicedEngagement` (LA webs, Alenu, Alenu Miluim, BestPresent English) treats engagement beacons as 15-second slices of one page visit: per session and path, time is summed and scroll is the maximum. The engagement response adds `pages` (visits, average active seconds, average scroll, share reaching 90%) and `dwell_bands` for these sites; browser histories attach active seconds and deepest scroll to each visit and its first view of each page.
@@ -155,6 +159,8 @@
 - Keep SQLite WAL and foreign keys enabled. Schema additions and retention behavior must remain safe for existing production databases.
 
 ## Verification
+
+- `test/upgrade.test.js` checks viewport isolation, slow-page thresholds, completed calendar days, browser comparisons, selective indexes and release correlation.
 
 - `test/vaultCrypto.test.js` exercises identity/recovery, wrong passwords, authenticated envelope tampering, recipient sharing, new-key isolation, fresh nonces and safe URLs. `test/vaultSecurity.test.js` verifies cookies/MFA/CSRF/origin, roles, service isolation, invites, conflicts, last owner, revocation, atomic rotation and a decryptable SQLite restore.
 

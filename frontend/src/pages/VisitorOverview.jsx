@@ -28,6 +28,7 @@ import {
 } from "../components/AnalyticsParts";
 import { formatAgo, formatDateTime, formatNumber } from "../lib/format";
 import TrackingStatus from "../components/TrackingStatus";
+import DailyBrief from "../components/DailyBrief";
 import SiteLink from "../components/SiteLink";
 import { ChartNotes } from "../components/SiteInsights";
 import TrafficChart from "../components/TrafficChart";
@@ -65,6 +66,7 @@ const VisitorOverview = () => {
   const [breakdown, setBreakdown] = useState("pages");
   const [showIdle, setShowIdle] = useState(false);
   const [marks, setMarks] = useState([]);
+  const [brief, setBrief] = useState(null);
   const request = useRef(0);
   const fetchAnalytics = useCallback(
     async (quiet = false) => {
@@ -74,9 +76,10 @@ const VisitorOverview = () => {
       const results = await Promise.allSettled([
         apiFetch(`/visitor-analytics/overview?${rangeQuery(range)}`),
         apiFetch(
-          `/visitor-analytics/overview?${rangeQuery(previousRange(range))}`,
+          `/visitor-analytics/overview?${rangeQuery(previousRange(range))}&projection=browser`,
         ),
         apiFetch("/apps"),
+        apiFetch("/visitor-analytics/daily-brief"),
       ]);
       if (seq !== request.current) return;
       if (results[0].status === "fulfilled") {
@@ -88,6 +91,7 @@ const VisitorOverview = () => {
         results[1].status === "rejected" ? results[1].reason.message : "",
       );
       setApps(results[2].status === "fulfilled" ? results[2].value : []);
+      setBrief(results[3].status === "fulfilled" ? results[3].value : { failed: true });
       setHealthError(
         results[2].status === "rejected" ? "בדיקות זמינות האתרים לא נטענו" : "",
       );
@@ -225,6 +229,7 @@ const VisitorOverview = () => {
             previous={before.browser_signal_page_views}
           />
         </StatRow>
+        <DailyBrief report={brief} />
         <Panel
           title="פעילות אתרים"
           hint={`${VISITOR_HINT} הפס מציג ביקורים ביחס לאתר עם הכי הרבה ביקורים בטווח, ללא שינוי בקנה המידה בחיפוש. ביקורים כוללים חזרה לאתר; צפיות הן פתיחות עמודים שנמדדו. סימן אזהרה ליד השינוי מציין מדגם קטן או חוסר מדידה. אין קודמים פירושו שלא נמדדה פעילות בתקופה הקודמת.`}

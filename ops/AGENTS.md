@@ -5,6 +5,9 @@
 
 ## Ownership
 
+- Install `deploy_queue.py` as root-owned `/usr/local/sbin/lawebs-deploy` (0755) before the first queued release. Invoke `lawebs-deploy PROJECT REVISION -- PROGRAM [ARGS...]` over SSH. The five enrolled projects are server-monitor, gameprototype, dfus-reuven, bestpresent and bestpresent-en. Use a Git SHA or the Dfus release ID. Keep each project's local tests and release locks.
+- One FIFO queue covers the complete remote installer including piped stdin. Cap active plus waiting at 24, wait at most 90 minutes and return the installer's exit status. Keep only 96 results in root-only `/var/lib/lawebs-deploy/state.json`. Reconcile interrupted jobs with boot ID and process start ticks. Never record commands, output or credentials. No additional timer.
+
 - `ensure-monitor-logging.py` (run by deployment) adds the filtered monitor access log to every server block that declares its own `access_log`, upgrades unfiltered monitor lines, validates and rolls back. Health reports `Server log records no pages` when a site has 20+ browser visits in a week but no logged page. `backfill-site-log.cjs` recovers such a gap once from the site's own combined log (host appended, only lines before the fix time).
 - `update-asn-db.sh` (run by deployment) refreshes the DB-IP ASN Lite database when missing or older than 35 days and only warns on failure. The growth installer also routes `/l/` on every site host to the tracked-link redirect.
 - `planned-reboot.sh schedule "YYYY-MM-DD HH:MM"` (Israel time, run manually) is the only way to reboot the host: a one-off timer waits up to 30 minutes for maintenance, backup and browser-check units, saves PM2 and reboots; the one-shot `lawebs-post-reboot.service` then runs the health and browser checks, writes `post-reboot.json` and pushes a summary. Reboot only in an agreed night window.
@@ -74,6 +77,8 @@
 - Code rollback must remain on a build supporting opaque sessions and encrypted vault tables once users have enrolled. Do not roll back to JWT/default-password authentication or overwrite live vault rows with a stale backup. Disable `VAULT_ENABLED` to contain a vault incident while preserving encrypted data.
 
 ## Verification
+
+- `test_deploy_queue.py` exercises isolated FIFO jobs, failed commands, timeout, stale owners, permissions and installer stdin on Linux.
 
 - `node ops/auth-review.cjs` uses an isolated synthetic database and browser to decode the actual locally generated Google Authenticator QR, verify refresh/retry, phone/manual entry, real enrollment, backup download/copy and one-use recovery. It denies external network requests and saves only synthetic review evidence under `.impeccable/review/auth/`; never aim it at production.
 

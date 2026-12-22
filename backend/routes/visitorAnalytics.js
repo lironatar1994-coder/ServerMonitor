@@ -151,7 +151,6 @@ function getSeries(appId, range) {
     const size = (hourly ? 1 : 24) * 3600000;
     const end = Date.parse(range.to);
     const scope = appId ? [appId] : [];
-    const params = [range.from, range.to, ...scope];
     const count = db.prepare(`
         SELECT COUNT(DISTINCT ip) FILTER (WHERE is_bot = 0 AND is_page_view = 1) AS unique_candidates,
             COUNT(*) FILTER (WHERE is_bot = 0 AND is_page_view = 1) AS page_views,
@@ -172,17 +171,7 @@ function getSeries(appId, range) {
         }
         start = next;
     }
-    const signalBucket = hourly
-        ? "strftime('%Y-%m-%dT%H:00:00Z', occurred_at)"
-        : "strftime('%Y-%m-%d', occurred_at)";
-    const signalRows = db.prepare(`
-        SELECT ${signalBucket} AS bucket,
-            COUNT(DISTINCT CASE WHEN automation_hint = 0 THEN visitor_hash END) AS browser_signal_visitors,
-            SUM(CASE WHEN automation_hint = 0 THEN 1 ELSE 0 END) AS browser_signal_page_views
-        FROM browser_signals
-        WHERE occurred_at >= ? AND occurred_at < ? ${appId ? 'AND app_id = ?' : ''}
-        GROUP BY bucket ORDER BY bucket ASC
-    `).all(...params);
+    const signalRows = browserSeries(appId, range);
     const byBucket = new Map(eventRows.map((row) => [row.bucket, row]));
     signalRows.forEach((row) => {
         byBucket.set(row.bucket, { ...(byBucket.get(row.bucket) || { bucket: row.bucket }), ...row });
@@ -198,6 +187,32 @@ function getSeries(appId, range) {
             ...row
         }))
         .sort((left, right) => left.bucket.localeCompare(right.bucket));
+}
+
+function browserSeries(appId, range) {
+    const signalBucket = range.duration <= 48 * 3600000
+        ? "strftime('%Y-%m-%dT%H:00:00Z', occurred_at)"
+        : "strftime('%Y-%m-%d', occurred_at)";
+    return db.prepare(`
+        SELECT ${signalBucket} AS bucket,
+            COUNT(DISTINCT CASE WHEN automation_hint = 0 THEN visitor_hash END) AS browser_signal_visitors,
+            SUM(CASE WHEN automation_hint = 0 THEN 1 ELSE 0 END) AS browser_signal_page_views
+        FROM browser_signals
+        WHERE occurred_at >= ? AND occurred_at < ? ${appId ? 'AND app_id = ?' : ''}
+        GROUP BY bucket ORDER BY bucket ASC
+    `).all(range.from, range.to, ...(appId ? [appId] : []));
+}
+
+// The previous-period chart and site ledger use browser metrics only. Avoid
+// scanning the full request ledger and computing a comparison of the comparison.
+function browserComparison(appId, range) {
+    const series = browserSeries(appId, range);
+    if (appId) return { series };
+    const sites = db.prepare(`SELECT a.id AS app_id, COUNT(DISTINCT b.visit_hash) AS browser_signal_sessions
+        FROM apps a LEFT JOIN browser_signals b ON b.app_id = a.id AND b.automation_hint = 0
+        AND b.occurred_at >= ? AND b.occurred_at < ?
+        WHERE a.analytics_enabled = 1 AND a.log_path IS NOT NULL GROUP BY a.id`).all(range.from, range.to);
+    return { series, sites };
 }
 
 function getRankedDimension(appId, range, column, limit = 8) {
@@ -703,9 +718,15 @@ router.get('/internal-networks', (req, res) => {
     catch (error) { respondError(res, error); }
 });
 
+router.get('/daily-brief', (req, res, next) => {
+    try { res.json(require('../dailyBrief').dashboardBrief(db)); }
+    catch (error) { next(error); }
+});
+
 router.get('/overview', (req, res) => {
     try {
         const range = parseRange(req.query);
+        if (req.query.projection === 'browser') return res.json(browserComparison(null, range));
         const summary = getSummary(null, range);
         res.json({
             timezone: 'Asia/Jerusalem',
@@ -731,6 +752,7 @@ router.get('/apps/:id', (req, res) => {
     try {
         const app = assertApp(req.params.id);
         const range = parseRange(req.query);
+        if (req.query.projection === 'browser') return res.json(browserComparison(app.id, range));
         res.json(buildAppAnalytics(app, range));
     } catch (error) {
         respondError(res, error);
@@ -884,3 +906,4 @@ router.get('/apps/:id/timeline', (req, res) => {
 module.exports = router;
 module.exports.getEngagement = getEngagement;
 module.exports.getSeries = getSeries;
+module.exports.browserComparison = browserComparison;
