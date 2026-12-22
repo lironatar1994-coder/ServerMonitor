@@ -75,6 +75,15 @@ test('404 pages exclude assets, automation and successful pages', () => {
     insert.run(site.id, 5, '5.5.5.5', '/cv/fine', 200, 0, '-');
     const pages = o.notFoundPages(db, site.id, '2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z');
     assert.deepEqual(pages.map((row) => [row.path, row.visitors, row.referrer]), [['/cv/old-page', 2, 'https://google.com/']]);
+    let plan;
+    const explain = { prepare(sql) {
+        const query = db.prepare('EXPLAIN QUERY PLAN ' + sql);
+        return { all: (...args) => { plan = query.all(...args); } };
+    } };
+    o.notFoundPages(explain, site.id, '2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z');
+    assert.ok(plan.some(row => row.detail.includes('idx_visitor_404_referrer') && row.detail.includes('path=?')));
+    const counts = o.notFoundPages(db, site.id, '2026-10-01T00:00:00Z', '2026-10-02T00:00:00Z', 3, { includeReferrer: false });
+    assert.deepEqual(counts, [{ ...pages[0], referrer: null }]);
 });
 
 test('a site with prior browser activity, recent server visitors and no recent signals is silent', () => {

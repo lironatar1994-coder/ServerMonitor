@@ -153,10 +153,14 @@ function validateNote(body) {
 }
 
 /** Pages real visitors reached that answered 404 (assets and automation excluded). */
-function notFoundPages(db, appId, from, to, limit = 20) {
+function notFoundPages(db, appId, from, to, limit = 20, { includeReferrer = true } = {}) {
+    // Only the detail screen needs a historical referrer. Looking it up for
+    // every alert candidate can scan a site's full history when none exists.
+    const referrer = includeReferrer ? `(SELECT referrer FROM visitor_events r
+        WHERE r.app_id = e.app_id AND r.path = e.path AND r.status = 404
+          AND r.referrer IS NOT NULL AND r.referrer NOT IN ('', '-') ORDER BY r.occurred_at DESC LIMIT 1)` : 'NULL';
     return db.prepare(`SELECT path, COUNT(*) AS hits, COUNT(DISTINCT ip) AS visitors, MAX(occurred_at) AS last_seen,
-            (SELECT referrer FROM visitor_events r WHERE r.app_id = e.app_id AND r.path = e.path AND r.status = 404
-                AND r.referrer IS NOT NULL AND r.referrer NOT IN ('', '-') ORDER BY r.occurred_at DESC LIMIT 1) AS referrer
+            ${referrer} AS referrer
         FROM visitor_events e
         WHERE app_id = ? AND is_bot = 0 AND is_page_view = 0 AND occurred_at >= ? AND occurred_at < ?
           AND status = 404 AND method IN ('GET', 'HEAD')

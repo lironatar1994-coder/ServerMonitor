@@ -26,7 +26,10 @@ let ingestTimer = null;
 try {
     if (fs.existsSync(GEOIP_DB_PATH)) {
         const maxmind = require('maxmind');
+        const { mtimeMs } = fs.statSync(GEOIP_DB_PATH);
         geoReader = new maxmind.Reader(fs.readFileSync(GEOIP_DB_PATH));
+        geoMtime = mtimeMs;
+        geoCheckedAt = Date.now();
     }
 } catch (error) {
     console.warn(`GeoIP disabled: ${error.message}`);

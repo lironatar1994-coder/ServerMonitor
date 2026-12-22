@@ -347,6 +347,10 @@ db.exec(`
         (occurred_at DESC, ip, app_id, city, path, referrer, device_type)
         WHERE is_bot = 0 AND is_page_view = 1;
     DROP INDEX IF EXISTS idx_visitor_page_time;
+    -- A missing referrer must cost one index seek, even on a busy site.
+    CREATE INDEX IF NOT EXISTS idx_visitor_404_referrer ON visitor_events
+        (app_id, path, occurred_at DESC)
+        WHERE status = 404 AND referrer IS NOT NULL AND referrer NOT IN ('', '-');
     DROP INDEX IF EXISTS idx_visitor_events_time;
     DROP INDEX IF EXISTS idx_visitor_events_app_time;
     CREATE INDEX IF NOT EXISTS idx_visitor_candidate_ip_time

@@ -97,7 +97,7 @@ function pageInsights(db, now) {
             body: `${row.path}: ${n(row.views)} צפיות ב־24 שעות.`, url: `${BASE}/visitors/${row.app_id}?view=pages` });
     }
     for (const site of sites(db)) {
-        for (const page of notFoundPages(db, site.id, iso(now - DAY), iso(now), 3).filter((item) => item.visitors >= 10)) {
+        for (const page of notFoundPages(db, site.id, iso(now - DAY), iso(now), 3, { includeReferrer: false }).filter((item) => item.visitors >= 10)) {
             items.push({ key: `404:${site.id}:${page.path}:${day}`, category: 'pages', app_id: site.id, title: `עמוד שלא נמצא · ${site.name}`,
                 body: `${n(page.visitors)} גולשים קיבלו "לא נמצא" ב־${page.path}.`, url: `${BASE}/visitors/${site.id}?view=pages` });
         }

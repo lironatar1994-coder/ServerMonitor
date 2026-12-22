@@ -20,6 +20,9 @@ const check = async (name, fn) => {
   for (;;) {
     try { await fn(); result.checks.push(name); console.log('PASS', name); return; }
     catch (error) {
+      // A killed browser cannot test later sites. Stop here and let the
+      // runner record an incomplete check instead of a cascade of outages.
+      if (error.name === 'TargetClosedError' || /Target page, context or browser has been closed/.test(error.message)) throw error;
       const message = error.message.slice(0, 350);
       // One slow dashboard render is not a broken screen; the cap keeps a real outage within the runtime limit.
       if (area === 'monitor' && retries > 0) { retries--; console.log('RETRY', name, message); continue; }
@@ -145,7 +148,8 @@ let browser;
     await page.locator('.page-insights').waitFor({ state: 'hidden' });
   });
   await check('legacy-monitor-url', async () => {
-    await page.goto(`https://vee-app.co.il/serve-monitor/visitors/${app.id}`);
+    await page.goto(`https://vee-app.co.il/serve-monitor/visitors/${app.id}`, { waitUntil: 'domcontentloaded' });
+    assert.equal(new URL(page.url()).origin, new URL(monitor).origin);
     await page.locator('.stat__label').filter({ hasText: 'מבקרים משוערים' }).waitFor();
     await page.locator('.skeleton-stack').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('.error-state').count(), 0);
