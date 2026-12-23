@@ -82,7 +82,9 @@ test('the owner\'s games are kept, hidden, and shown on request', async () => {
 test('scripted browsers, other sites and malformed tries leave nothing', async () => {
     const count = () => db.prepare('SELECT COUNT(*) AS n FROM game_runs').get().n;
     const before = count();
-    assert.equal((await (await send('bot', { id: 'run_bot_1234567890abcd' }, { webdriver: true })).json()).accepted, false);
+    for (const ip of ['1.2.3.4', '5.6.7.8']) { // (the second is the owner's network, from the test above)
+        assert.equal((await (await send('bot', { id: 'run_bot_1234567890abcd' }, { webdriver: true, ip })).json()).accepted, false, ip);
+    }
     for (const [run, extra] of [[{ id: 'short' }], [{ mode: 'cheat' }], [{ outcome: 'x' }], [{ map: '../../x' }], [{ id: 'run_site_1234567890ab' }, { site: 'https://lawebs.co.il/' }]]) {
         const status = (await send('c', { id: 'run_bad_1234567890abcd', ...run }, extra)).status;
         assert.ok([202, 400, 503].includes(status), JSON.stringify(run));

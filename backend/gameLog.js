@@ -62,8 +62,9 @@ function recordGameSignal({ body, ip, userAgent, siteUrl }) {
     if (app?.name !== GAME) throw fail('Game signal site is not configured', 503); // (the game keeps the try and sends it again)
     const run = cleanRun(body);
     const hint = getAutomationHint({ body, ip: address, userAgent, path: signal.path, appId: app.id });
-    // Scripted browsers leave nothing. A hosting network (2) is a VPN here: a robot does not play for minutes.
-    if (hint === 1) return { accepted: false, automated: true, duplicate: true };
+    // Scripted browsers leave nothing, on the owner's network too: that is where the game is tested from.
+    // A hosting network (2) is a VPN here: a robot does not play for minutes.
+    if (hint === 1 || body.webdriver === true) return { accepted: false, automated: true, duplicate: true };
     const now = Date.now(), iso = (ms) => new Date(ms).toISOString();
     const updated = iso(now - Math.min(run.idle, run.age) * 1000);
     const hash = crypto.createHmac('sha256', key).update(`${app.id}:player:${signal.visitorId}`).digest('hex');
