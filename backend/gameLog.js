@@ -59,7 +59,7 @@ function recordGameSignal({ body, ip, userAgent, siteUrl }) {
     if (!address) throw fail('Invalid visitor address');
     const signal = validateSignalBody(body);
     const app = findSignalApp(siteUrl);
-    if (app?.name !== GAME) throw fail('Game signal site is not configured');
+    if (app?.name !== GAME) throw fail('Game signal site is not configured', 503); // (the game keeps the try and sends it again)
     const run = cleanRun(body);
     const hint = getAutomationHint({ body, ip: address, userAgent, path: signal.path, appId: app.id });
     // Scripted browsers leave nothing. A hosting network (2) is a VPN here: a robot does not play for minutes.

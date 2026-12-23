@@ -51,10 +51,13 @@ class Untracked(unittest.TestCase):
             self.check(page, True)
 
     def test_the_game_is_measured_as_its_own_site(self):
-        self.check('/kaid/', False)
-        for module, _ in INSTALLERS:
-            prefixes = [row[2] for row in module.SITES if row[0] == 'lawebs.co.il.conf']
-            self.assertLess(prefixes.index('/kaid'), prefixes.index(''), module.__name__)
+        for address in ('/shay', '/kaid'):
+            self.check(address + '/', False)
+            for module, _ in INSTALLERS:
+                rows = [row for row in module.SITES if row[0] == 'lawebs.co.il.conf']
+                prefixes = [row[2] for row in rows]
+                self.assertLess(prefixes.index(address), prefixes.index(''), module.__name__)
+                self.assertEqual(rows[prefixes.index(address)][3], 'https://lawebs.co.il/shay/')
 
     def test_la_webs_keeps_its_own_tag(self):
         for page in ('/', '/work/koral/', '/bestpresents', '/best', '/lifestyle', '/kaid-project', '/cv/', '/Koralevents'):

@@ -59,8 +59,10 @@ SITES = [
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/cv', 'https://lawebs.co.il/cv/', False),
     # Customer storefronts only; kitchen, admin and platform routes stay untagged.
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/PizzaManager/p', 'https://lawebs.co.il/PizzaManager/', False),
-    # The game: its page views here, its play log (public/js/playlog.js) through the same endpoint.
-    ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/kaid', 'https://lawebs.co.il/kaid/', False),
+    # The game: its page views here, its play log (public/js/playlog.js) through the same endpoint. The old
+    # address stays for apps installed from it and for tries still kept on a device.
+    ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/shay', 'https://lawebs.co.il/shay/', False),
+    ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '/kaid', 'https://lawebs.co.il/shay/', False),
     ('lawebs.co.il.conf', ['lawebs.co.il', 'www.lawebs.co.il'], '', 'https://lawebs.co.il/', False),
 ]
 # Native collectors (Seder, PDF Studio) and internal or unmeasured apps under lawebs.co.il

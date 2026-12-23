@@ -428,7 +428,7 @@ const veeExcludedPaths = [
 // Apply these internal route boundaries going forward. Preserve already stored
 // observations and ingestion cursors until the normal retention window expires.
 const operationalPaths = new Map([
-    ['LA webs', ['/mila-tova-crm', '/easy-upload', '/life', '/kaid', '/gameprototype']],
+    ['LA webs', ['/mila-tova-crm', '/easy-upload', '/life', '/kaid', '/shay', '/gameprototype']],
     ['Alenu', ['/alenu-crm']]
 ]);
 const lawebsExcludedPaths = [
@@ -456,8 +456,8 @@ const productionApps = [
     { name: 'מילה טובה · ניהול לקוחות', systemd_unit: 'mila-tova-crm.service', health_url: 'http://127.0.0.1:3185/mila-tova-crm/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Easy Upload', systemd_unit: 'easy-upload.service', health_url: 'http://127.0.0.1:3190/easy-upload/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'קצב · Life', systemd_unit: 'life.service', health_url: 'http://127.0.0.1:4186/', analytics_enabled: 0, reporting_enabled: 0 },
-    // The game (KAID until 2026-12-23): static files at /kaid/, its co-op relay, and the play log (gameLog.js).
-    { name: 'SHAY', url: 'https://lawebs.co.il/kaid/', systemd_unit: 'kaid-coop.service', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/kaid', health_url: 'http://127.0.0.1:8794/kaid/api/coop/health', analytics_enabled: 1, reporting_enabled: 0 },
+    // The game (KAID until 2026-12-23): static files at /shay/ (the old /kaid/ serves the same), its co-op relay, and the play log (gameLog.js).
+    { name: 'SHAY', url: 'https://lawebs.co.il/shay/', systemd_unit: 'kaid-coop.service', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/kaid|/shay', health_url: 'http://127.0.0.1:8794/kaid/api/coop/health', analytics_enabled: 1, reporting_enabled: 0 },
     { name: 'Desk', url: 'https://lawebs.co.il/desk/', systemd_unit: 'desk.service', health_url: 'http://127.0.0.1:3150/desk/', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'AllSee', url: 'https://lawebs.co.il/allsee/', systemd_unit: 'allsee.service', health_url: 'http://127.0.0.1:4310/allsee/', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Video Library', url: 'https://lawebs.co.il/videos/', pm2_name: 'video-library-api', health_url: 'http://127.0.0.1:3192/videos/api/health', analytics_enabled: 0, reporting_enabled: 0 },
@@ -563,6 +563,13 @@ function onlyAddedExclusions(existing, next) {
     return same && added.length && before.every((item) => after.includes(item)) ? added : null;
 }
 
+// A site that gains an address and keeps the ones it had: its history and its place in the log stay.
+function onlyAddedPaths(existing, next) {
+    const same = ['log_path', 'log_host', 'log_exclude', 'analytics_enabled'].every((field) => (existing[field] ?? null) === (next[field] ?? null));
+    const before = splitPaths(existing.log_filter), after = splitPaths(next.log_filter);
+    return same && before.length > 0 && after.length > before.length && before.every((item) => after.includes(item));
+}
+
 function syncProductionApps() {
     const fields = ['url', 'systemd_unit', 'pm2_name', 'log_path', 'health_port', 'health_path', 'log_filter', 'log_host', 'log_exclude', 'health_url', 'analytics_enabled', 'reporting_enabled', 'alerts_enabled'];
     const findApp = db.prepare('SELECT * FROM apps WHERE name = ? ORDER BY id ASC LIMIT 1');
@@ -615,7 +622,7 @@ function syncProductionApps() {
                 const forgotten = forgetReferrers.run(existing.id, JSON.stringify(pages)).changes;
                 notices.forEach(({ keys, remove }) => remove.run(JSON.stringify(keys.all().filter((key) => matchesAny(noticePage(key, existing.id), added)))));
                 console.log(`Removed ${removed} records and ${forgotten} referrers now owned by other apps: ${definition.name}`);
-            } else if (visitorConfigChanged && !addedExclusions) {
+            } else if (visitorConfigChanged && !addedExclusions && !onlyAddedPaths(existing, normalized)) {
                 clearEvents.run(existing.id);
                 clearState.run(existing.id);
                 console.log(`Reset visitor ingestion after configuration change: ${definition.name}`);

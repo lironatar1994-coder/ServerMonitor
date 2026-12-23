@@ -505,7 +505,7 @@ test('path segment ownership isolates Koral routes, LA webs and its sibling apps
     assert.equal(matches('LA webs', 'lawebs.co.il', '/seder'), false);
     assert.equal(matches('LA webs', 'lawebs.co.il', '/Koralevents2'), false);
     assert.equal(matches('LA webs', 'lawebs.co.il', '/'), true);
-    for (const path of ['/alenu/', '/cv/', '/cv-manager/login', '/desk/', '/allsee/', '/videos/', '/rc/', '/PizzaManager/p/oven-demo/', '/pdf-studio/', '/alenu-crm', '/mila-tova-crm/', '/easy-upload/s/a', '/life', '/kaid/', '/gameprototype/', '/yomuledet/', '/bestpresent', '/bestpresent/', '/bestpresent/noa']) {
+    for (const path of ['/alenu/', '/cv/', '/cv-manager/login', '/desk/', '/allsee/', '/videos/', '/rc/', '/PizzaManager/p/oven-demo/', '/pdf-studio/', '/alenu-crm', '/mila-tova-crm/', '/easy-upload/s/a', '/life', '/kaid/', '/shay/', '/gameprototype/', '/yomuledet/', '/bestpresent', '/bestpresent/', '/bestpresent/noa']) {
         assert.equal(matches('LA webs', 'lawebs.co.il', path), false, path);
     }
     // No measured site owns BestPresent's own domain or a gift's name under it.
@@ -513,7 +513,7 @@ test('path segment ownership isolates Koral routes, LA webs and its sibling apps
         for (const host of ['bestpresent.co.il', 'noa.bestpresent.co.il']) assert.equal(matches(name, host, '/'), false, `${name} ${host}`);
     }
     assert.equal(matches('LA webs', 'lawebs.co.il', '/work/koral/'), true);
-    assert.equal(matches('SHAY', 'lawebs.co.il', '/kaid/'), true);
+    assert.equal(matches('SHAY', 'lawebs.co.il', '/kaid/') && matches('SHAY', 'lawebs.co.il', '/shay/'), true);
     assert.equal(matches('SHAY', 'lawebs.co.il', '/kaid-project'), false);
     assert.equal(matches('Mila Tova CV', 'lawebs.co.il', '/cv/'), true);
     assert.equal(matches('Mila Tova CV', 'lawebs.co.il', '/cv-manager/'), false);

@@ -205,7 +205,7 @@ export default function GameLog({ appId, range }) {
           <Stat icon={Gamepad2} label="משחקים" value={summary.runs} previous={previous.runs} />
           <Stat icon={Trophy} label="הגל הגבוה ביותר" value={summary.best_wave} previous={previous.best_wave} />
           <Stat icon={Clock3} label="זמן משחק" value={playTime(summary.seconds)} foot={`${playTime(summary.seconds / summary.runs)} בממוצע`} hint="זמן פעיל בלבד: בלי הפסקות, תפריט ומסך הסיום." />
-          <Stat icon={RotateCcw} label="ניסיונות חוזרים" value={summary.retries} previous={previous.retries} hint="משחק שהתחיל שוב באותה מפה בתוך חצי שעה, אחרי נפילה או יציאה באמצע. במסע, כל נפילה מחזירה להתחלה." />
+          <Stat icon={RotateCcw} label="ניסיונות חוזרים" value={summary.retries} previous={previous.retries} hint="משחק שהתחיל שוב באותה מפה בתוך חצי שעה, אחרי נפילה או יציאה באמצע. במסע חוזרים אחרי נפילה לתחילת הפרק." />
           <Stat icon={Flag} label="נפילות" value={summary.died} previous={previous.died} foot={`${formatNumber(summary.won)} ניצחונות`} />
         </StatRow>
         <Players rows={data.players} onSelect={select} />

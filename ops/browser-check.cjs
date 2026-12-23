@@ -227,9 +227,7 @@ let browser;
   });
   await check('portfolio-mobile-navigation-and-engagement', async () => {
     await page.goto('https://lawebs.co.il/');
-    await page.getByRole('button', { name: 'תפריט', exact: true }).click();
-    await page.locator('#site-nav').getByRole('link', { name: 'יצירת קשר', exact: true }).click();
-    assert.equal(await page.getByRole('button', { name: 'תפריט', exact: true }).getAttribute('aria-expanded'), 'false');
+    await page.locator('#top-bar a[href*="wa.me"]').waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('#work').scrollIntoViewIfNeeded();
     // The collector flushes on page exit as well as on its 15-second tick.
@@ -243,23 +241,25 @@ let browser;
     const eventId = engagement.request().postDataJSON().event_id;
     assert.equal(db.prepare('SELECT automation_hint FROM engagement_signals WHERE app_id=? AND event_id=?')
       .get(app.id, eventId)?.automation_hint, 1, 'Portfolio engagement must be excluded');
-    await page.locator('#project-miryam').getByRole('link', { name: 'לפרויקט', exact: true }).click();
-    await page.getByRole('slider').press('ArrowRight');
-    assert.equal(await page.getByRole('slider').inputValue(), '51');
+    await page.locator('#tab-miryam').click();
+    assert.equal(await page.locator('#panel-miryam a[href="/work/miryam/"]').count(), 1);
   });
   await check('portfolio-contact-attribution', async () => {
-    await page.goto('https://lawebs.co.il/work/miryam/');
-    // Observe the click without opening WhatsApp or sending any message.
-    await page.locator('#contact').scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => typeof window.__monitorAttribution === 'function', null, { timeout: 5000 });
-    const link = page.locator('#contact a[href*="wa.me"]');
-    // Keep the link in place and suppress its default navigation even if a different click occurs first.
-    await link.evaluate(a => a.addEventListener('click', event => event.preventDefault(), true));
-    const receipt = () => page.waitForResponse(r => r.url().endsWith('/.well-known/vee-growth-signal') &&
-      r.request().postDataJSON()?.event_type === 'contact_click', { timeout: 4500 });
-    const [r] = await Promise.all([receipt(), link.click({ timeout: 4000 })]);
-    assert.ok(r.ok());
-    const sent = r.request().postDataJSON(); assert.equal(sent.project, 'miryam'); assert.equal(sent.placement, 'contact');
+    // The homepage's click names its place, a project page's names its project.
+    for (const [path, area, field, value] of [['/', '#contact', 'placement', 'contact'], ['/work/miryam/', '.contact', 'project', 'miryam']]) {
+      await page.goto(`https://lawebs.co.il${path}`);
+      // Observe the click without opening WhatsApp or sending any message.
+      await page.locator(area).scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => typeof window.__monitorAttribution === 'function', null, { timeout: 5000 });
+      const link = page.locator(`${area} a[href*="wa.me"]`).first();
+      // Keep the link in place and suppress its default navigation even if a different click occurs first.
+      await link.evaluate(a => a.addEventListener('click', event => event.preventDefault(), true));
+      const receipt = page.waitForResponse(r => r.url().endsWith('/.well-known/vee-growth-signal') &&
+        r.request().postDataJSON()?.event_type === 'contact_click', { timeout: 4500 });
+      const [r] = await Promise.all([receipt, link.click({ timeout: 4000 })]);
+      assert.ok(r.ok());
+      assert.equal(r.request().postDataJSON()[field], value, path);
+    }
   });
   await page.setViewportSize({ width: 1365, height: 900 });
   for (const project of ['koral', 'miryam', 'pinhas', 'reuven', 'sos', 'seder', 'pdf', 'pizza']) await check(`portfolio-project-${project}`, async () => {

@@ -26,7 +26,7 @@ test.after(() => { server.close(); db.close(); fs.rmSync(temp, { recursive: true
 const shay = () => db.prepare("SELECT id, name FROM apps WHERE name = 'SHAY'").get();
 const range = () => ({ from: new Date(Date.now() - 86400000).toISOString(), to: new Date(Date.now() + 1000).toISOString() });
 let event = 0;
-const send = (player, run, { waves = [], ip = '1.2.3.4', site = 'https://lawebs.co.il/kaid/', ...extra } = {}) => fetch(base, {
+const send = (player, run, { waves = [], ip = '1.2.3.4', site = 'https://lawebs.co.il/shay/', ...extra } = {}) => fetch(base, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Visitor-Signal-Key': 'game-signal-test-key', 'X-Visitor-Site-Url': site, 'X-Visitor-IP': ip,
         'X-Visitor-User-Agent': 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Mobile Safari/537.36' },
@@ -85,9 +85,22 @@ test('scripted browsers, other sites and malformed tries leave nothing', async (
     assert.equal((await (await send('bot', { id: 'run_bot_1234567890abcd' }, { webdriver: true })).json()).accepted, false);
     for (const [run, extra] of [[{ id: 'short' }], [{ mode: 'cheat' }], [{ outcome: 'x' }], [{ map: '../../x' }], [{ id: 'run_site_1234567890ab' }, { site: 'https://lawebs.co.il/' }]]) {
         const status = (await send('c', { id: 'run_bad_1234567890abcd', ...run }, extra)).status;
-        assert.ok(status === 400 || status === 202, JSON.stringify(run));
+        assert.ok([202, 400, 503].includes(status), JSON.stringify(run));
     }
     assert.equal(count(), before);
+});
+
+test('a second address keeps the history and the place in the log', () => {
+    const id = shay().id;
+    db.prepare("UPDATE apps SET url = 'https://lawebs.co.il/kaid/', log_filter = '/kaid' WHERE id = ?").run(id);
+    db.prepare("INSERT INTO visitor_events (app_id, source_file_id, source_offset, occurred_at, ip, path, is_page_view) VALUES (?, 'address', 1, '2026-12-01T00:00:00Z', '1.1.1.1', '/kaid/', 1)").run(id);
+    db.prepare("INSERT OR REPLACE INTO visitor_ingestion_state (app_id, log_path, byte_offset) VALUES (?, 'log', 77)").run(id);
+    db.close();
+    delete require.cache[databasePath];
+    db = require('../database');
+    assert.deepEqual(db.prepare('SELECT url, log_filter FROM apps WHERE id = ?').get(id), { url: 'https://lawebs.co.il/shay/', log_filter: '/kaid|/shay' });
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM visitor_events WHERE source_file_id = 'address'").get().n, 1);
+    assert.equal(db.prepare('SELECT byte_offset FROM visitor_ingestion_state WHERE app_id = ?').get(id).byte_offset, 77);
 });
 
 test('the game takes its stored pages from LA webs once, and nobody else\'s', () => {
