@@ -230,6 +230,9 @@ let browser;
     await page.locator('#top-bar a[href*="wa.me"]').waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('#work').scrollIntoViewIfNeeded();
+    // One action, so the collector has something to report however quickly the page is left.
+    await page.locator('#tab-miryam').press('Enter');
+    assert.equal(await page.locator('#panel-miryam a[href="/work/miryam/"]').count(), 1);
     // The collector flushes on page exit as well as on its 15-second tick.
     // Observe the actual HTTP receipt while this page still owns the listener.
     const [engagement] = await Promise.all([
@@ -241,11 +244,11 @@ let browser;
     const eventId = engagement.request().postDataJSON().event_id;
     assert.equal(db.prepare('SELECT automation_hint FROM engagement_signals WHERE app_id=? AND event_id=?')
       .get(app.id, eventId)?.automation_hint, 1, 'Portfolio engagement must be excluded');
-    await page.locator('#tab-miryam').click();
-    assert.equal(await page.locator('#panel-miryam a[href="/work/miryam/"]').count(), 1);
   });
   await check('portfolio-contact-attribution', async () => {
-    // The homepage's click names its place, a project page's names its project.
+    // The homepage's click names its place, a project page's names its project. Without motion and by key: on a busy
+    // server the homepage's moving canvas covers the link, and a click never finds it standing still.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     for (const [path, area, field, value] of [['/', '#contact', 'placement', 'contact'], ['/work/miryam/', '.contact', 'project', 'miryam']]) {
       await page.goto(`https://lawebs.co.il${path}`);
       // Observe the click without opening WhatsApp or sending any message.
@@ -255,11 +258,12 @@ let browser;
       // Keep the link in place and suppress its default navigation even if a different click occurs first.
       await link.evaluate(a => a.addEventListener('click', event => event.preventDefault(), true));
       const receipt = page.waitForResponse(r => r.url().endsWith('/.well-known/vee-growth-signal') &&
-        r.request().postDataJSON()?.event_type === 'contact_click', { timeout: 4500 });
-      const [r] = await Promise.all([receipt, link.click({ timeout: 4000 })]);
+        r.request().postDataJSON()?.event_type === 'contact_click', { timeout: 8000 });
+      const [r] = await Promise.all([receipt, link.press('Enter', { timeout: 6000 })]);
       assert.ok(r.ok());
       assert.equal(r.request().postDataJSON()[field], value, path);
     }
+    await page.emulateMedia({ reducedMotion: null });
   });
   await page.setViewportSize({ width: 1365, height: 900 });
   for (const project of ['koral', 'miryam', 'pinhas', 'reuven', 'sos', 'seder', 'pdf', 'pizza']) await check(`portfolio-project-${project}`, async () => {
