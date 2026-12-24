@@ -275,6 +275,29 @@ function refreshStoredEventClassifications() {
     const current = db.prepare('SELECT value FROM monitor_metadata WHERE key = ?').get(metadataKey);
     if (current?.value === CLASSIFICATION_RULESET_VERSION) return { scanned: 0, updated: 0 };
 
+    // Only asset extensions changed in this revision. Preserve every bot decision
+    // and avoid loading the whole request ledger into memory at server startup.
+    if (current?.value === '2026-11-11.1' && CLASSIFICATION_RULESET_VERSION === '2026-12-24.1') {
+        const pages = db.prepare('SELECT id, path FROM visitor_events WHERE id > ? AND is_page_view = 1 ORDER BY id LIMIT 2000');
+        const demote = db.prepare('UPDATE visitor_events SET is_page_view = 0 WHERE id = ?');
+        let scanned = 0, updated = 0, cursor = 0;
+        const apply = db.transaction((batch) => {
+            for (const row of batch) {
+                if (isAssetPath(row.path)) updated += demote.run(row.id).changes;
+            }
+        });
+        for (;;) {
+            const batch = pages.all(cursor);
+            if (!batch.length) break;
+            apply(batch);
+            scanned += batch.length;
+            cursor = batch[batch.length - 1].id;
+        }
+        db.prepare('UPDATE monitor_metadata SET value = ?, updated_at = CURRENT_TIMESTAMP WHERE key = ?')
+            .run(CLASSIFICATION_RULESET_VERSION, metadataKey);
+        return { scanned, updated };
+    }
+
     const rows = db.prepare(`
         SELECT id, ip, method, path, status, user_agent, is_bot, bot_reason,
                bot_classification, bot_confidence, is_page_view

@@ -117,7 +117,8 @@ test('internal tools have health probes without visitor or client tracking', () 
     const find = db.prepare('SELECT * FROM apps WHERE systemd_unit = ?');
     for (const [unit, endpoint] of [
         ['alenu-crm', '3180/alenu-crm/api/health'], ['mila-tova-crm', '3185/mila-tova-crm/api/health'],
-        ['easy-upload', '3190/easy-upload/api/health'], ['life', '4186/']
+        ['easy-upload', '3190/easy-upload/api/health'], ['life', '4186/'],
+        ['lawebs-live', '3195/live/api/health']
     ]) {
         const [app, duplicate] = find.all(unit + '.service');
         assert.ok(app && !duplicate, unit);
@@ -391,6 +392,12 @@ test('resolves every supported public site for first-party browser signals', () 
 });
 
 test('separates page views from assets, API calls, errors, and non-navigation methods', () => {
+    for (const prefix of ['/shay/', '/kaid/']) {
+        assert.equal(isPageView({ method: 'GET', path: prefix, status: 200 }), true);
+        for (const asset of ['sfx/hit.mp3', 'sfx/run.wav', 'sfx/step.ogg', 'models/hero.GLB', 'models/men.kmp']) {
+            assert.equal(isPageView({ method: 'GET', path: prefix + asset, status: 200 }), false, asset);
+        }
+    }
     assert.equal(isPageView({ method: 'GET', path: '/jewelry/rings', status: 200 }), true);
     assert.equal(isPageView({ method: 'GET', path: '/_next/image', status: 200 }), false);
     assert.equal(isPageView({ method: 'GET', path: '/images/ring.webp', status: 200 }), false);
@@ -490,6 +497,17 @@ test('reclassifies stored automation and page views when rules change', () => {
     const preserved = db.prepare("SELECT is_bot, bot_reason, bot_classification FROM visitor_events WHERE source_file_id = 'preserve-bot'").get();
     assert.deepEqual(preserved, { is_bot: 1, bot_reason: 'attack signature', bot_classification: 'bot' });
     assert.equal(db.prepare("SELECT is_page_view FROM visitor_events WHERE source_file_id = 'stale-page-rule'").get().is_page_view, 0);
+});
+
+test('upgrading page rules preserves game requests, ownership and bot exclusions', () => {
+    const { id } = db.prepare("SELECT id FROM apps WHERE name = 'SHAY'").get();
+    db.prepare("UPDATE monitor_metadata SET value='2026-11-11.1' WHERE key='visitor_classification_ruleset'").run();
+    const insert = db.prepare("INSERT INTO visitor_events (app_id, source_file_id, source_offset, occurred_at, ip, method, path, status, is_bot, bot_classification, is_page_view) VALUES (?, 'game-media', ?, CURRENT_TIMESTAMP, '192.0.2.1', 'GET', ?, 200, 1, 'internal', 1)");
+    ['/shay/', '/kaid/models/hero.kmp', '/shay/sfx/hit.mp3'].forEach((url, i) => insert.run(id, i, url));
+    assert.ok(refreshStoredEventClassifications().updated >= 2);
+    assert.deepEqual(db.prepare("SELECT is_page_view, bot_classification FROM visitor_events WHERE app_id=? AND source_file_id='game-media' ORDER BY source_offset").raw().all(id),
+        [[1, 'internal'], [0, 'internal'], [0, 'internal']]);
+    assert.deepEqual(refreshStoredEventClassifications(), { scanned: 0, updated: 0 });
 });
 
 test('path segment ownership isolates Koral routes, LA webs and its sibling apps', () => {

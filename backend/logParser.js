@@ -2,7 +2,7 @@ const fs = require('fs');
 
 const DEFAULT_TAIL_BYTES = 65536;
 const VISITOR_TAIL_BYTES = 2097152;
-const CLASSIFICATION_RULESET_VERSION = '2026-11-11.1';
+const CLASSIFICATION_RULESET_VERSION = '2026-12-24.1';
 
 const botUserAgentPatterns = [
     /bot/i,
@@ -136,6 +136,7 @@ const suspiciousPathPatterns = [
 ];
 
 const nonPageViewPathPatterns = [
+    /\.(?:aac|flac|m4a|mp3|oga|ogg|opus|wav|bin|fbx|glb|gltf|kmp)$/i,
     /(?:^|\/)(?:_next|api|\.well-known)(?:\/|$)/i,
     /^\/(?:api|assets|brand|fonts|images?|static)(?:\/|$)/i,
     /(?:^|\/)data(?:image\/|:)/i,

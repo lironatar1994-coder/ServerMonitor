@@ -20,6 +20,15 @@ test('stale or missing health never becomes a healthy empty response', () => {
   assert.equal(status.checks.backup.status,'failed');
   assert.ok(status.issues.some(item=>item.id==='backup'));
 });
+test('a fresh shared snapshot does not hide a failed independent app backup', () => {
+  const discovered = { rows: [], backupFailures: [{ unit: 'desk-backup.service', memory: true }] };
+  const status = buildOperationalHealth({ ...base, discovered });
+  assert.equal(status.status, 'failed');
+  assert.equal(status.checks.backup.status, 'failed');
+  assert.match(status.issues.find(item => item.id === 'backup-services').detail, /desk.*זיכרון/);
+  assert.equal(buildOperationalHealth(base).checks.backup.status, 'ok');
+});
+
 test('registered services and a recent connected worker do not create false gaps', () => {
   const status=buildOperationalHealth({...base,apps:[{id:3,name:'Seder',status:'online',pm2_name:'seder-whatsapp'},{id:4,status:'online',systemd_unit:'cv-manager.service'}],discovered:{rows:[{unit:'cv-manager.service',name:'CV Manager'}]},whatsapp:{status:'READY',updatedAt:new Date(now).toISOString()}});
   assert.equal(status.status,'ok');assert.deepEqual(status.issues,[]);

@@ -39,7 +39,8 @@ async function checkSiteSignals(context, gifts) {
   const signalDeadline = Math.min(Date.now() + 55000, result.checked + 160000);
   const signalStep = (timeout, run) => withinSignalBudget(signalDeadline, timeout, run);
   result.timings.beforeSignals = Date.now() - result.checked;
-  const sites = db.prepare("SELECT id,name,url FROM apps WHERE analytics_enabled=1 AND reporting_enabled=1 AND url IS NOT NULL AND trim(url)<>'' ORDER BY id").all();
+  const sites = db.prepare("SELECT id,name,url,systemd_unit FROM apps WHERE analytics_enabled=1 AND url IS NOT NULL AND trim(url)<>'' ORDER BY id").all();
+  const storedSignal = db.prepare('SELECT automation_hint FROM browser_signals WHERE app_id=? AND event_id=?');
   for (const site of sites) await check(`site-browser-signal-${site.name}`, async () => {
     assert.ok(Date.now() < signalDeadline, 'Canonical signal check exceeded its runtime budget');
     const signalPage = await context.newPage();
@@ -48,22 +49,43 @@ async function checkSiteSignals(context, gifts) {
     const checkLayout = site.id === gifts?.id;
     const skip = new Set(['image', 'font', 'media']);
     if (!checkLayout) skip.add('stylesheet');
-    await signalPage.route('**/*', route => skip.has(route.request().resourceType()) ? route.abort() : route.continue());
+    const coaster = site.systemd_unit === 'ball-coaster-api.service';
+    // The Pizza Manager platform has no visitor tag. Its public storefront does.
+    const url = site.systemd_unit === 'pizza-manager-platform.service' ? new URL('p/oven-demo/', site.url).href : site.url;
+    let postedId;
+    await signalPage.route('**/*', route => {
+      const req = route.request();
+      if (coaster && req.method() === 'POST' && req.url().endsWith('/ball-coaster/.well-known/vee-visitor-signal')) {
+        const body = req.postDataJSON();
+        if (!body.kind) postedId = body.event_id;
+      }
+      return skip.has(req.resourceType()) ? route.abort() : route.continue();
+    });
     try {
-    const receipt = signalStep(6000, timeout => signalPage.waitForResponse(response => {
+    const receipt = !coaster && signalStep(6000, timeout => signalPage.waitForResponse(response => {
       if (response.request().method() !== 'POST' || !/(?:visit(?:or)?|browser)[-_]signal/.test(response.url())) return false;
       try {
         const body = response.request().postDataJSON();
         return Boolean(body?.event_id && !body.event_type && (!body.kind || body.kind === 'navigation'));
       } catch { return false; }
     }, { timeout })).catch(error => error);
-    const response = await signalStep(8000, timeout => signalPage.goto(site.url, { waitUntil: checkLayout ? 'domcontentloaded' : 'commit', timeout }));
+    const response = await signalStep(8000, timeout => signalPage.goto(url, { waitUntil: checkLayout ? 'domcontentloaded' : 'commit', timeout }));
     assert.ok(response.ok(), 'Canonical website did not return a successful response');
+    // The WebGL renderer can stall after its POST. Verify this specific event in
+    // SQLite even when Chromium never dispatches the corresponding response.
+    if (coaster) return await signalStep(8000, async timeout => {
+      const until = Date.now() + timeout;
+      do {
+        if (postedId && storedSignal.get(site.id, postedId)?.automation_hint === 1) return;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      } while (Date.now() < until);
+      throw Object.assign(new Error('Ball Coaster navigation missing or counted as activity'), { name: 'TimeoutError' });
+    });
     const received = await receipt;
     if (received instanceof Error) throw received;
     assert.ok(received.ok(), `Browser signal returned HTTP ${received.status()}`);
     const eventId = received.request().postDataJSON().event_id;
-    assert.equal(db.prepare('SELECT automation_hint FROM browser_signals WHERE app_id=? AND event_id=?').get(site.id, eventId)?.automation_hint, 1,
+    assert.equal(storedSignal.get(site.id, eventId)?.automation_hint, 1,
       'Canonical browser signal missing or counted as visitor activity');
     if (checkLayout) {
       const scrollReceipt = signalStep(4000, timeout => signalPage.waitForResponse(r =>
@@ -175,6 +197,21 @@ let browser;
       loaded = true;
     });
   }
+  const game = db.prepare("SELECT id FROM apps WHERE systemd_unit='kaid-coop.service'").get();
+  await check('monitor-shay-games', async () => {
+    assert.ok(game, 'SHAY missing from catalog');
+    await page.goto(monitor + `/visitors/${game.id}`, { waitUntil: 'domcontentloaded' });
+    const includeOwn = page.locator('.game-log .game-check input');
+    await includeOwn.waitFor({ timeout: 8000 });
+    const [response] = await Promise.all([
+      page.waitForResponse(r => {
+        const url = new URL(r.url());
+        return url.pathname.endsWith(`/visitor-analytics/apps/${game.id}/game`) && url.searchParams.get('own') === '1';
+      }, { timeout: 8000 }),
+      includeOwn.click({ timeout: 5000 })
+    ]);
+    assert.ok(response.ok() && Number.isInteger((await response.json()).summary?.runs), 'Game history unavailable');
+  });
   if (gifts) await check('monitor-bestpresent-scroll', async () => {
     await page.goto(monitor + `/visitors/${gifts.id}?view=scroll`, { waitUntil: 'domcontentloaded' });
     for (const title of ['עומק גלילה', 'לחיצות לפי אזור וכפתור', 'שלבי ההכנה']) {

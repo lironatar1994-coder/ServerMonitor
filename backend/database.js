@@ -456,6 +456,7 @@ const productionApps = [
     { name: 'מילה טובה · ניהול לקוחות', systemd_unit: 'mila-tova-crm.service', health_url: 'http://127.0.0.1:3185/mila-tova-crm/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'Easy Upload', systemd_unit: 'easy-upload.service', health_url: 'http://127.0.0.1:3190/easy-upload/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     { name: 'קצב · Life', systemd_unit: 'life.service', health_url: 'http://127.0.0.1:4186/', analytics_enabled: 0, reporting_enabled: 0 },
+    { name: 'LA webs · Live', systemd_unit: 'lawebs-live.service', health_url: 'http://127.0.0.1:3195/live/api/health', analytics_enabled: 0, reporting_enabled: 0 },
     // The game (KAID until 2026-12-23): static files at /shay/ (the old /kaid/ serves the same), its co-op relay, and the play log (gameLog.js).
     { name: 'SHAY', url: 'https://lawebs.co.il/shay/', systemd_unit: 'kaid-coop.service', log_path: sharedNginxLog, log_host: 'lawebs.co.il|www.lawebs.co.il', log_filter: '/kaid|/shay', health_url: 'http://127.0.0.1:8794/kaid/api/coop/health', analytics_enabled: 1, reporting_enabled: 0 },
     { name: 'Desk', url: 'https://lawebs.co.il/desk/', systemd_unit: 'desk.service', health_url: 'http://127.0.0.1:3150/desk/', analytics_enabled: 0, reporting_enabled: 0 },

@@ -36,7 +36,7 @@ async function applicationServices() {
       .filter(
         (name) =>
           /^[a-zA-Z0-9_.@-]+\.service$/.test(name) &&
-          !/^(pm2-|lawebs-)/.test(name),
+          !/^(pm2-|lawebs-(?:browser-check|health|maintenance|post-reboot)\.service$)/.test(name),
       )
       .slice(0, 100);
     if (!units.length) return { rows: [], error: false };
@@ -45,11 +45,11 @@ async function applicationServices() {
       [
         "show",
         ...units,
-        "--property=Id,ActiveState,MainPID,WorkingDirectory,Description",
+        "--property=Id,ActiveState,MainPID,WorkingDirectory,Description,Result",
       ],
       { timeout: 3000, maxBuffer: 131072 },
     );
-    const rows = stdout
+    const services = stdout
       .trim()
       .split(/\n\s*\n/)
       .map((block) =>
@@ -59,10 +59,15 @@ async function applicationServices() {
             return [line.slice(0, i), line.slice(i + 1)];
           }),
         ),
-      )
+      );
+    const backupFailures = services
+      .filter(row => row.ActiveState === "failed" && /-backup\.service$/.test(row.Id))
+      .map(row => ({ unit: row.Id, memory: row.Result === "oom-kill" }));
+    const rows = services
       .filter(
         (row) =>
           row.ActiveState === "active" &&
+          !/-backup\.service$/.test(row.Id) &&
           Number(row.MainPID) > 0 &&
           /^\/(opt|root|var\/lib)\//.test(row.WorkingDirectory || ""),
       )
@@ -70,7 +75,7 @@ async function applicationServices() {
         unit: row.Id,
         name: String(row.Description || row.Id).slice(0, 100),
       }));
-    discovery = { checked: Date.now(), rows, error: false };
+    discovery = { checked: Date.now(), rows, backupFailures, error: false };
   } catch {
     discovery = { checked: Date.now(), rows: [], error: true };
   }
@@ -136,6 +141,14 @@ function buildOperationalHealth({
         null,
         other.slice(0, 12).map((value) => String(value).slice(0, 400)),
       );
+  }
+  const failedBackups = discovered.backupFailures || [];
+  if (failedBackups.length) {
+    const detail = failedBackups.map(({ unit, memory }) => {
+      const name = unit.replace(/-backup\.service$/, "");
+      return memory ? name + " (אין מספיק זיכרון)" : name;
+    });
+    add("backup-services", "גיבוי יישום נכשל", detail.join(" · "), "error");
   }
   const registered = new Set(
     apps.map((app) => app.systemd_unit).filter(Boolean),
@@ -287,7 +300,7 @@ function buildOperationalHealth({
         checkedAt: timestamp(browser?.checked),
       },
       backup: {
-        status: backupFresh ? "ok" : "failed",
+        status: backupFresh && !failedBackups.length ? "ok" : "failed",
         checkedAt: timestamp(backup?.completed),
         files: Object.keys(backup?.files || {}).length,
       },

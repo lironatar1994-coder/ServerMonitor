@@ -30,9 +30,10 @@ class Untracked(unittest.TestCase):
     def test_bestpresent_public_routes(self):
         visitor, growth = [module for module, _ in INSTALLERS]
         pattern = re.compile(visitor.public_pages_pattern())
-        for page in ('/', '/start', '/pricing', '/christmas-gift-website'):
+        for page in ('/', '/start', '/pricing', '/christmas-gift-website', '/for/birthday', '/for/thank-you'):
             self.assertTrue(pattern.match(page), page)
-        for page in ('/account', '/create', '/g/code', '/start/secret', '/private', '/api/health'):
+        for page in ('/account', '/create', '/g/code', '/start/secret', '/private', '/api/health',
+                     '/for/private', '/for/love/editor', '/your-photos', '/one-umbrella/example'):
             self.assertFalse(pattern.match(page), page)
         for module in (visitor, growth):
             self.assertEqual(sum(row[0] == visitor.BESTPRESENT for row in module.SITES), 1)
